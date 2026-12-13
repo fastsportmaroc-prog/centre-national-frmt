@@ -7,6 +7,15 @@ import { SupabaseSessionCleanup } from "@/components/auth/SupabaseSessionCleanup
 export const metadata: Metadata = {
   title: APP_NAME,
   description: `Gestion du ${APP_NAME} — ${FEDERATION_NAME}`,
+  applicationName: "CNE Planning",
+  appleWebApp: {
+    capable: true,
+    title: "CNE Planning",
+    statusBarStyle: "default",
+  },
+  icons: {
+    apple: "/icons/apple-touch-icon.png",
+  },
 };
 
 export const dynamic = "force-dynamic";

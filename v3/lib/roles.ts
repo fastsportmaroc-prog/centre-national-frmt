@@ -2,13 +2,14 @@ import { normalizeAppRole, type AppRole } from "@/lib/types/app-roles";
 import type { AuthUser } from "@/lib/types/auth";
 
 /** Rôles de CNE Planning (indépendants de profiles.role — pas d'ALTER). */
-export type V3Role = "joueur" | "coach" | "admin" | "traiteur";
+export type V3Role = "joueur" | "coach" | "admin" | "traiteur" | "consultation";
 
 export const V3_ROLE_LABELS: Record<V3Role, string> = {
   joueur: "Joueur",
   coach: "Coach",
   admin: "Admin",
   traiteur: "Traiteur",
+  consultation: "Consultation",
 };
 
 /** Mapping lecture seule depuis le profil FRMT existant. */
@@ -37,5 +38,13 @@ export function v3CanSeeRestauration(role: V3Role): boolean {
 }
 
 export function v3CanSeeTerrains(role: V3Role): boolean {
-  return role === "admin" || role === "coach";
+  return role === "admin" || role === "coach" || role === "consultation";
+}
+
+export function v3CanSeeProgramme(role: V3Role): boolean {
+  return role === "admin" || role === "coach" || role === "consultation";
+}
+
+export function v3IsConsultation(role: V3Role): boolean {
+  return role === "consultation";
 }

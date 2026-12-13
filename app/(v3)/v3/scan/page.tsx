@@ -2,11 +2,11 @@ import { redirect } from "next/navigation";
 import { getAuthUserFromServer } from "@/lib/auth/server-session";
 import { V3Empty, V3SchemaNotice } from "@/v3/components/V3Empty";
 import { v3HomeForRole } from "@/v3/lib/nav";
-import { v3RoleFromUser } from "@/v3/lib/roles";
+import { v3RoleFromSession } from "@/v3/lib/roles.server";
 
 export default async function V3ScanPage() {
   const user = await getAuthUserFromServer();
-  const role = v3RoleFromUser(user);
+  const role = await v3RoleFromSession(user);
   if (role !== "traiteur" && role !== "admin") {
     redirect(v3HomeForRole(role));
   }

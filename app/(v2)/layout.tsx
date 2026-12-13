@@ -3,13 +3,18 @@ import {
   loadPlayerCategoriesServer,
   loadUserPermissionsServer,
 } from "@/lib/auth/check-permission.server";
+import { redirect } from "next/navigation";
 import { getAuthUserFromServer } from "@/lib/auth/server-session";
 import { V2AppLayoutClient } from "@/components/v2/V2AppLayoutClient";
+import { v3CanAccessV2 } from "@/v3/lib/admins";
 
 export const dynamic = "force-dynamic";
 
 export default async function V2RootLayout({ children }: { children: React.ReactNode }) {
   const initialUser = await getAuthUserFromServer();
+  if (initialUser && !v3CanAccessV2(initialUser.email)) {
+    redirect("/v3/programme");
+  }
 
   let initialPermissions: Awaited<ReturnType<typeof loadUserPermissionsServer>> = [];
   let initialPlayerCategories: string[] = [];

@@ -1,5 +1,5 @@
-import { v3FormatJourLong } from "@/v3/lib/format";
-import type { V3ProgrammeLoad } from "@/v3/lib/programme.server";
+import { v3CreneauAffiche, v3FormatJourLong, v3NomCourt } from "@/v3/lib/format";
+import type { V3ProgrammeLoad } from "@/v3/lib/programme-types";
 import { V3Empty } from "./V3Empty";
 
 export function TodayView({ date, load }: { date: string; load: V3ProgrammeLoad }) {
@@ -28,8 +28,11 @@ export function TodayView({ date, load }: { date: string; load: V3ProgrammeLoad 
       ) : (
         <ol className="space-y-2">
           {load.seances.map((s) => {
-            const joueurs = s.joueurs.map((j) => j.prenom).join(" / ");
-            const lieu = s.terrainNom || s.lieu;
+            const joueurs = s.joueurs.map((j) => v3NomCourt(j.prenom, j.nom)).join(" / ");
+            const lieu =
+              s.terrainNom && s.lieu && s.lieu !== s.terrainNom
+                ? `${s.terrainNom} · ${s.lieu}`
+                : s.terrainNom || s.lieu;
             return (
               <li
                 key={s.id}
@@ -39,7 +42,7 @@ export function TodayView({ date, load }: { date: string; load: V3ProgrammeLoad 
                 <span className="text-2xl leading-none">{s.axeEmoji}</span>
                 <div className="min-w-0">
                   <p className="font-semibold">
-                    {s.heureDebut} — {s.axeNom}
+                    {v3CreneauAffiche(s.heureDebut, s.dureeMinutes)} — {s.axeNom}
                     {s.axe2Nom ? ` + ${s.axe2Nom}` : ""}
                     {s.modifiee ? " · modifié" : ""}
                   </p>

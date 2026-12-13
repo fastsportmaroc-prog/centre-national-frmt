@@ -1316,6 +1316,38 @@ body {
   color: #a3a3a3;
 }
 
+.login-v3-password {
+  position: relative;
+}
+
+.login-v3-password .login-v3-input {
+  padding-right: 44px;
+}
+
+.login-v3-eye {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.login-v3-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #334155;
+}
+
 .login-v3-input:focus {
   border-color: var(--frmt-green) !important;
   background: #fff !important;

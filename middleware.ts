@@ -8,7 +8,7 @@ export async function middleware(request: NextRequest) {
     request.nextUrl.search
   );
   if (v2Target) {
-    return NextResponse.redirect(new URL(v2Target, request.url));
+    return NextResponse.redirect(new URL("/v3/programme", request.url));
   }
 
   return updateSession(request);

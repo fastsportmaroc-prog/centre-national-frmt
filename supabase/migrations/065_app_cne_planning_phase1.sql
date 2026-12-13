@@ -62,7 +62,6 @@ as $$
   where j.email is not null
     and u.email is not null
     and lower(trim(j.email)) = lower(trim(u.email::text))
-    and j.deleted_at is null
   limit 1;
 $$;
 

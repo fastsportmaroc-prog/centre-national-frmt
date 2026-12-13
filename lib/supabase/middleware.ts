@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { CookieToSet } from "./cookies";
 import { getSupabasePublicEnv, isSupabaseConfigured } from "./config";
+import { cookieOptionsForStay, isSupabaseAuthCookie, V3_STAY_COOKIE } from "@/lib/auth/session-persist";
 import { isInvalidRefreshTokenError } from "@/lib/auth/session-errors";
 
 const MOCK_AUTH_COOKIE = "tcp_demo_auth";
@@ -66,8 +67,13 @@ export async function updateSession(request: NextRequest) {
       setAll(cookiesToSet: CookieToSet[]) {
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
         response = NextResponse.next({ request });
+        const stayConnected = request.cookies.get(V3_STAY_COOKIE)?.value !== "0";
         cookiesToSet.forEach(({ name, value, options }) =>
-          response.cookies.set(name, value, options)
+          response.cookies.set(
+            name,
+            value,
+            isSupabaseAuthCookie(name) ? cookieOptionsForStay(options, stayConnected) : options
+          )
         );
       },
     },
@@ -120,10 +126,9 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(redirectUrl);
   }
 
-  if (user && isAuthRoute && request.nextUrl.pathname === "/auth/login") {
+  if (user && (request.nextUrl.pathname === "/" || request.nextUrl.pathname === "/auth/login")) {
     const redirectUrl = request.nextUrl.clone();
-    const dest = request.nextUrl.searchParams.get("redirect");
-    redirectUrl.pathname = dest?.startsWith("/v3") ? dest : "/v2/dashboard";
+    redirectUrl.pathname = "/v3/programme";
     redirectUrl.search = "";
     return NextResponse.redirect(redirectUrl);
   }

@@ -18,12 +18,13 @@ Connexion : même écran `/auth/login`. Après login, aller sur `/v3` (ou `?redi
 |-------------|---------|
 | admin, direction | Programme, Terrains, Hébergement, Repas |
 | coach, entraîneur | Programme, Terrains, Aujourd’hui |
+| consultation (`app_user_roles`) | Programme + Terrains, lecture seule |
 | joueur (et autres) | Aujourd’hui, Semaine, Mon QR |
 
 ## Données
 
-Migration Phase 1 (à coller dans Supabase) : `supabase/migrations/065_app_cne_planning_phase1.sql`
+Migrations (à coller dans Supabase) : `065_app_cne_planning_phase1.sql`, `066_app_notifications_lecture.sql`, `067_app_user_roles_consultation.sql`
 
-Tables nouvelles : `app_axes`, `app_programmes`, `app_seances`, `app_seance_joueurs`, `app_notifications`.
+Tables nouvelles : `app_axes`, `app_programmes`, `app_seances`, `app_seance_joueurs`, `app_notifications`, `app_user_roles`.
 
 Lecture seule des tables existantes : `joueurs`, `entraineurs`, `infrastructures`, `reservations_infrastructure`, `profiles`.

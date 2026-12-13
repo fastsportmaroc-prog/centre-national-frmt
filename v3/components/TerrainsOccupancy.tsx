@@ -1,82 +1,442 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { V3_HEURES, v3FormatJourLong } from "@/v3/lib/format";
-import type { V3OccupationJour } from "@/v3/lib/occupancy.server";
+import { timeToMinutes } from "@/v3/lib/creneau";
+import { v3CreneauAffiche, v3FormatJourLong, v3JourChip, v3ShiftWeek, v3TodayISO, v3WeekDates } from "@/v3/lib/format";
+import { V3_COURTS_TENNIS_IDS } from "@/v3/lib/lieux";
+import type { V3OccupationBloc, V3OccupationJour, V3OccupationSemaine } from "@/v3/lib/occupancy.server";
+import type { V3ProgrammeLoad, V3SeanceView } from "@/v3/lib/programme-types";
+import {
+  V3_OCC_ROW,
+  v3BandeauOccupation,
+  v3BlocsEnConflit,
+  v3ColonnesTriees,
+  v3HeuresOccupees,
+  v3LabelHeures,
+  v3PlageAuto,
+  v3PlageComplete,
+} from "@/v3/lib/terrains-ui";
+import { ProgrammeDayStrip } from "./ProgrammeDayStrip";
+import { SeanceForm, type V3SeanceSaved } from "./SeanceForm";
 import { V3Empty } from "./V3Empty";
+
+const HIDE_KEY = "v3-terrains-masquer-vides";
 
 type Props = {
   data: V3OccupationJour;
+  semaine: V3OccupationSemaine;
+  canEdit: boolean;
+  canAddPersonnes?: boolean;
+  programme?: V3ProgrammeLoad | null;
 };
 
-export function TerrainsOccupancy({ data }: Props) {
+function joueursBloc(bloc: V3OccupationBloc): string {
+  const names = bloc.joueursCourts;
+  if (!names.length) return "";
+  if (names.length <= 3) return names.join(", ");
+  return `${names.slice(0, 3).join(", ")} +${names.length - 3}`;
+}
+
+function heatTone(minutes: number): string {
+  if (minutes <= 0) return "is-empty";
+  if (minutes <= 120) return "is-low";
+  if (minutes <= 240) return "is-mid";
+  return "is-high";
+}
+
+export function TerrainsOccupancy({
+  data,
+  semaine,
+  canEdit,
+  canAddPersonnes = false,
+  programme = null,
+}: Props) {
   const router = useRouter();
-  const cols = data.terrains.length + 1;
+  const today = v3TodayISO();
+  const days = v3WeekDates(data.date);
+  const currentWeek = v3WeekDates(today)[0] === days[0];
+  const [vue, setVue] = useState<"jour" | "semaine">("jour");
+  const [hideEmpty, setHideEmpty] = useState(false);
+  const [fullDay, setFullDay] = useState(false);
+  const [detail, setDetail] = useState<V3OccupationBloc | null>(null);
+  const [editing, setEditing] = useState<V3SeanceView | null>(null);
+  const [nowMin, setNowMin] = useState(() => {
+    const now = new Date();
+    return now.getHours() * 60 + now.getMinutes();
+  });
+
+  useEffect(() => {
+    setHideEmpty(window.localStorage.getItem(HIDE_KEY) === "1");
+  }, []);
+
+  useEffect(() => {
+    if (!detail) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setDetail(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [detail]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const now = new Date();
+      setNowMin(now.getHours() * 60 + now.getMinutes());
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const sorted = useMemo(() => v3ColonnesTriees(data.terrains, data.blocs), [data.terrains, data.blocs]);
+  const columns = hideEmpty
+    ? sorted.filter((t) => data.blocs.some((b) => b.terrainId === t.id))
+    : sorted;
+  const plage = fullDay ? v3PlageComplete() : v3PlageAuto(data.blocs);
+  const hours = [];
+  for (let min = plage.start; min < plage.end; min += 60) hours.push(min);
+  const conflicts = useMemo(() => v3BlocsEnConflit(data.blocs), [data.blocs]);
+  const bodyHeight = hours.length * V3_OCC_ROW;
+
+  const stripSeances = data.joursSemaine.flatMap((day) =>
+    Array.from({ length: day.count }, (_, i) => ({
+      id: `${day.date}-${i}`,
+      programmeId: "",
+      dateSeance: day.date,
+      heureDebut: "00:00",
+      dureeMinutes: 60,
+      axeId: "",
+      axe2Id: null,
+      axeNom: "",
+      axeEmoji: "",
+      axeCouleur: day.couleur ?? "#006233",
+      axeCle: "",
+      lieuRequis: false,
+      axe2Nom: null,
+      axe2Emoji: null,
+      terrainId: null,
+      terrainNom: null,
+      lieu: null,
+      coachId: null,
+      coachNom: null,
+      note: null,
+      modifiee: false,
+      annulee: false,
+      statutProgramme: "publie",
+      joueurs: [],
+    }))
+  );
+
+  function go(date: string) {
+    router.push(`/v3/terrains?date=${date}`);
+  }
 
   function shiftDay(delta: number) {
     const [y, m, d] = data.date.split("-").map(Number);
     const next = new Date(y!, (m ?? 1) - 1, (d ?? 1) + delta);
-    const iso = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-${String(next.getDate()).padStart(2, "0")}`;
-    router.push(`/v3/terrains?date=${iso}`);
+    go(
+      `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-${String(next.getDate()).padStart(2, "0")}`
+    );
   }
 
+  function toggleHide() {
+    setHideEmpty((prev) => {
+      const next = !prev;
+      window.localStorage.setItem(HIDE_KEY, next ? "1" : "0");
+      return next;
+    });
+  }
+
+  const gridCols = `64px ${columns
+    .map((t) => (data.blocs.some((b) => b.terrainId === t.id) ? "minmax(132px, 1fr)" : "56px"))
+    .join(" ")}`;
+
+  const minutesAt = (terrainId: string, date: string) =>
+    semaine.cells.find((c) => c.terrainId === terrainId && c.date === date)?.minutes ?? 0;
+
   return (
-    <div>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <button type="button" className="v3-btn v3-btn-ghost" onClick={() => shiftDay(-1)}>
-          ←
+    <div className="v3-occ">
+      <div className="v3-vue-toggle v3-occ-vue" role="group" aria-label="Vue">
+        <button type="button" data-active={vue === "jour" ? "true" : "false"} onClick={() => setVue("jour")}>
+          Jour
         </button>
-        <p className="min-w-0 flex-1 text-center text-base font-semibold">{v3FormatJourLong(data.date)}</p>
-        <button type="button" className="v3-btn v3-btn-ghost" onClick={() => shiftDay(1)}>
-          →
+        <button type="button" data-active={vue === "semaine" ? "true" : "false"} onClick={() => setVue("semaine")}>
+          Semaine
         </button>
       </div>
 
-      <p className="v3-lead">Occupation : {data.taux}% — vert = libre (lecture seule).</p>
+      {vue === "semaine" ? (
+        <>
+          <div className="v3-occ-nav">
+            <button
+              type="button"
+              className="v3-icon-btn"
+              aria-label="Semaine précédente"
+              onClick={() => go(v3ShiftWeek(days[0]!, -1))}
+            >
+              ‹
+            </button>
+            <p className="v3-prog-title">
+              {v3JourChip(days[0]!)} – {v3JourChip(days[6]!)}
+            </p>
+            <button
+              type="button"
+              className="v3-icon-btn"
+              aria-label="Semaine suivante"
+              onClick={() => go(v3ShiftWeek(days[0]!, 1))}
+            >
+              ›
+            </button>
+          </div>
+          {!currentWeek ? (
+            <button type="button" className="v3-today-link" onClick={() => go(today)}>
+              Cette semaine
+            </button>
+          ) : null}
+          <div className="v3-heat-scroll">
+            <table className="v3-heat">
+              <thead>
+                <tr>
+                  <th>Lieu</th>
+                  {semaine.days.map((day) => (
+                    <th key={day}>{v3JourChip(day)}</th>
+                  ))}
+                  <th>Total semaine</th>
+                </tr>
+              </thead>
+              <tbody>
+                {semaine.terrains.map((terrain) => {
+                  const total = semaine.days.reduce((sum, day) => sum + minutesAt(terrain.id, day), 0);
+                  return (
+                    <tr key={terrain.id}>
+                      <th>{terrain.nom.split(" · ")[0]}</th>
+                      {semaine.days.map((day) => {
+                        const minutes = minutesAt(terrain.id, day);
+                        return (
+                          <td key={day}>
+                            <button
+                              type="button"
+                              className={`v3-heat-cell ${heatTone(minutes)}`}
+                              onClick={() => {
+                                setVue("jour");
+                                go(day);
+                              }}
+                            >
+                              {minutes > 0 ? v3LabelHeures(minutes) : ""}
+                            </button>
+                          </td>
+                        );
+                      })}
+                      <td className="v3-heat-total">{total > 0 ? v3LabelHeures(total) : "0h"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th>Total courts</th>
+                  {semaine.days.map((day) => {
+                    const total = semaine.terrains
+                      .filter((t) => V3_COURTS_TENNIS_IDS.includes(t.id))
+                      .reduce((sum, t) => sum + minutesAt(t.id, day), 0);
+                    return (
+                      <td key={day} className="v3-heat-total">
+                        {total > 0 ? v3LabelHeures(total) : "0h"}
+                      </td>
+                    );
+                  })}
+                  <td className="v3-heat-total">
+                    {v3LabelHeures(
+                      semaine.days.reduce(
+                        (sum, day) =>
+                          sum +
+                          semaine.terrains
+                            .filter((t) => V3_COURTS_TENNIS_IDS.includes(t.id))
+                            .reduce((daySum, t) => daySum + minutesAt(t.id, day), 0),
+                        0
+                      )
+                    )}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </>
+      ) : (
+        <>
+      <div className="v3-occ-nav">
+        <button type="button" className="v3-icon-btn" aria-label="Jour précédent" onClick={() => shiftDay(-1)}>
+          ‹
+        </button>
+        <p className="v3-prog-title">{v3FormatJourLong(data.date)}</p>
+        <button type="button" className="v3-icon-btn" aria-label="Jour suivant" onClick={() => shiftDay(1)}>
+          ›
+        </button>
+      </div>
+      {data.date !== today ? (
+        <button type="button" className="v3-today-link" onClick={() => go(today)}>
+          Aujourd&apos;hui
+        </button>
+      ) : null}
+      <ProgrammeDayStrip days={days} selectedDay={data.date} seances={stripSeances} onSelect={go} />
+
+      <p className="v3-lead">{v3BandeauOccupation(data.terrains, data.blocs)}</p>
+      <div className="v3-occ-tools">
+        <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={toggleHide}>
+          {hideEmpty ? "Afficher les vides" : "Masquer les vides"}
+        </button>
+        <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={() => setFullDay((v) => !v)}>
+          {fullDay ? "Plage auto" : "Journée complète"}
+        </button>
+      </div>
 
       {data.terrains.length === 0 ? (
         <V3Empty
           title="Aucun terrain"
-          text="Aucun enregistrement actif dans infrastructures (type terrain). Catalogue existant lu tel quel."
+          text="Aucun lieu V3 lu depuis infrastructures (courts 1 à 5, salle fitness, physique extérieur)."
         />
       ) : (
-        <div
-          className="v3-grid-hours"
-          style={{ gridTemplateColumns: `64px repeat(${data.terrains.length}, minmax(88px, 1fr))` }}
-        >
-          <div className="v3-cell" style={{ fontWeight: 700 }}>
-            Heure
+        <div className="v3-occ-scroll">
+          <div className="v3-occ-head" style={{ gridTemplateColumns: gridCols }}>
+            <div className="v3-occ-corner">Heure</div>
+            {columns.map((terrain) => {
+              const minutes = v3HeuresOccupees(data.blocs.filter((b) => b.terrainId === terrain.id));
+              const empty = minutes === 0;
+              return (
+                <div key={terrain.id} className={`v3-occ-colhead${empty ? " is-empty" : ""}`}>
+                  <strong>{empty ? terrain.nom.split(" · ")[0] : terrain.nom}</strong>
+                  <span>{empty ? "libre toute la journée" : `${v3LabelHeures(minutes)} occupées`}</span>
+                </div>
+              );
+            })}
           </div>
-          {data.terrains.map((t) => (
-            <div key={t.id} className="v3-cell" style={{ fontWeight: 700 }}>
-              {t.nom}
+          <div className="v3-occ-body" style={{ gridTemplateColumns: gridCols, height: bodyHeight }}>
+            <div className="v3-occ-hours">
+              {hours.map((min) => (
+                <div key={min} className="v3-occ-hour" style={{ height: V3_OCC_ROW }}>
+                  {`${Math.floor(min / 60)}h`}
+                </div>
+              ))}
             </div>
-          ))}
-          {V3_HEURES.map((heure) => (
-            <div key={heure} style={{ display: "contents" }}>
-              <div className="v3-cell" style={{ fontWeight: 600 }}>
-                {heure}
-              </div>
-              {data.terrains.map((terrain) => {
-                const cell = data.creneaux.find(
-                  (c) => c.terrainId === terrain.id && c.heure === heure
-                );
-                const occupe = cell?.occupe ?? false;
-                return (
-                  <div
-                    key={`${terrain.id}-${heure}`}
-                    className={occupe ? "v3-cell v3-cell-busy" : "v3-cell v3-cell-free"}
-                    title={cell?.label ?? "Libre"}
-                  >
-                    {occupe ? "Occupé" : "Libre"}
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-          <span className="sr-only">{cols} colonnes</span>
+            {columns.map((terrain) => {
+              const empty = !data.blocs.some((b) => b.terrainId === terrain.id);
+              const blocs = data.blocs.filter((b) => b.terrainId === terrain.id);
+              return (
+                <div key={terrain.id} className={`v3-occ-col${empty ? " is-empty" : ""}`}>
+                  {hours.map((min) => (
+                    <div key={min} className="v3-occ-slot" style={{ height: V3_OCC_ROW }} />
+                  ))}
+                  {blocs.map((bloc) => {
+                    const start = timeToMinutes(bloc.heureDebut);
+                    const top = ((start - plage.start) / 60) * V3_OCC_ROW;
+                    const height = Math.max(28, (bloc.dureeMinutes / 60) * V3_OCC_ROW - 4);
+                    if (start + bloc.dureeMinutes <= plage.start || start >= plage.end) return null;
+                    const conflict = conflicts.has(bloc.id);
+                    return (
+                      <button
+                        key={bloc.id}
+                        type="button"
+                        className={`v3-occ-bloc${conflict ? " is-conflict" : ""}`}
+                        style={{
+                          top,
+                          height,
+                          background: bloc.couleur || "var(--v3-busy)",
+                        }}
+                        onClick={() => setDetail(bloc)}
+                      >
+                        {conflict ? <span className="v3-occ-warn">⚠</span> : null}
+                        <strong>{bloc.horaire}</strong>
+                        {joueursBloc(bloc) ? <span>{joueursBloc(bloc)}</span> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+            {data.date === today && nowMin >= plage.start && nowMin <= plage.end ? (
+              <div
+                className="v3-occ-now"
+                style={{ top: ((nowMin - plage.start) / 60) * V3_OCC_ROW }}
+              />
+            ) : null}
+          </div>
         </div>
       )}
+        </>
+      )}
+
+      {detail ? (
+        <div className="v3-occ-detail-backdrop" onClick={() => setDetail(null)}>
+          <div
+            className="v3-occ-detail"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button type="button" className="v3-occ-detail-close" onClick={() => setDetail(null)} aria-label="Fermer">
+              ×
+            </button>
+            <p className="v3-occ-detail-time">
+              {v3FormatJourLong(data.date)} · {v3CreneauAffiche(detail.heureDebut, detail.dureeMinutes, " – ")}
+            </p>
+            {detail.axes.length ? (
+              <p className="v3-occ-axes">
+                {detail.axes.map((axe) => (
+                  <span key={axe.label} className="v3-occ-axe" style={{ background: axe.couleur || "#64748b" }}>
+                    {axe.label}
+                  </span>
+                ))}
+              </p>
+            ) : detail.axeLabel ? (
+              <p>{detail.axeLabel}</p>
+            ) : null}
+            {detail.lieu ? <p>{detail.lieu}</p> : null}
+            <p>Coach : {detail.coachNom || "Aucun coach"}</p>
+            <div className="v3-occ-joueurs">
+              {detail.joueursComplets.length ? (
+                detail.joueursComplets.map((nom) => <p key={nom}>{nom}</p>)
+              ) : (
+                <p>Aucun joueur</p>
+              )}
+            </div>
+            {detail.note ? <p>{detail.note}</p> : null}
+            {detail.statut ? <p>Statut : {detail.statut}</p> : null}
+            {canEdit && detail.seanceId && programme ? (
+              <button
+                type="button"
+                className="v3-btn v3-btn-primary"
+                onClick={() => {
+                  const seance = programme.seances.find((s) => s.id === detail.seanceId) ?? null;
+                  if (!seance) return;
+                  setEditing(seance);
+                  setDetail(null);
+                }}
+              >
+                Modifier la séance
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {editing && programme && canEdit ? (
+        <SeanceForm
+          key={`${v3WeekDates(data.date)[0]}-${editing.id}`}
+          weekDate={v3WeekDates(data.date)[0]!}
+          days={days}
+          axes={programme.axes}
+          joueurs={programme.joueurs}
+          coachs={programme.coachs}
+          initial={editing}
+          defaultDate={editing.dateSeance}
+          semainePubliee={programme.programme?.statut === "publie"}
+          canAddPersonnes={canAddPersonnes}
+          onClose={() => setEditing(null)}
+          onSaved={(_result: V3SeanceSaved) => {
+            setEditing(null);
+            router.refresh();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
