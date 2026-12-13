@@ -27,24 +27,51 @@ export function PwaInstallBanner() {
   const [promptEvent, setPromptEvent] = useState<PromptEvent | null>(null);
 
   useEffect(() => {
-    if ("serviceWorker" in navigator) {
-      void navigator.serviceWorker.register("/sw.js");
+    function setupServiceWorker() {
+      if (!("serviceWorker" in navigator)) return;
+      try {
+        if (process.env.NODE_ENV === "production") {
+          void navigator.serviceWorker.register("/sw.js").catch((error: unknown) => {
+            console.warn(error);
+          });
+          return;
+        }
+        void navigator.serviceWorker.getRegistrations().then((registrations) => {
+          registrations.forEach((registration) => {
+            void registration.unregister().catch((error: unknown) => {
+              console.warn(error);
+            });
+          });
+        }).catch((error: unknown) => {
+          console.warn(error);
+        });
+      } catch (error) {
+        console.warn(error);
+      }
+    }
+
+    if (document.readyState === "complete") {
+      setupServiceWorker();
+    } else {
+      window.addEventListener("load", setupServiceWorker, { once: true });
     }
 
     const mobile = window.matchMedia("(max-width: 899px)").matches;
     const laterUntil = Number(window.localStorage.getItem(LATER_KEY) ?? "0");
-    if (!mobile || isStandalone() || laterUntil > Date.now()) return;
-
-    setIos(isIos());
-    setVisible(true);
-
     function onPrompt(event: Event) {
       event.preventDefault();
       setPromptEvent(event as PromptEvent);
       setVisible(true);
     }
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
+    if (mobile && !isStandalone() && laterUntil <= Date.now()) {
+      setIos(isIos());
+      setVisible(true);
+      window.addEventListener("beforeinstallprompt", onPrompt);
+    }
+    return () => {
+      window.removeEventListener("load", setupServiceWorker);
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+    };
   }, []);
 
   function later() {

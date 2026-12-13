@@ -92,7 +92,7 @@ export function TerrainsOccupancy({
     ? sorted.filter((t) => data.blocs.some((b) => b.terrainId === t.id))
     : sorted;
   const plage = fullDay ? v3PlageComplete() : v3PlageAuto(data.blocs);
-  const hours = [];
+  const hours: number[] = [];
   for (let min = plage.start; min < plage.end; min += 60) hours.push(min);
   const conflicts = useMemo(() => v3BlocsEnConflit(data.blocs), [data.blocs]);
   const bodyHeight = hours.length * V3_OCC_ROW;
