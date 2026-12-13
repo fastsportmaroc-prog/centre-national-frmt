@@ -122,7 +122,8 @@ export async function updateSession(request: NextRequest) {
 
   if (user && isAuthRoute && request.nextUrl.pathname === "/auth/login") {
     const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = "/v2/dashboard";
+    const dest = request.nextUrl.searchParams.get("redirect");
+    redirectUrl.pathname = dest?.startsWith("/v3") ? dest : "/v2/dashboard";
     redirectUrl.search = "";
     return NextResponse.redirect(redirectUrl);
   }

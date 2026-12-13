@@ -1,0 +1,77 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useAuth } from "@/components/auth/AuthProvider";
+import { LogoPlaceholder } from "@/components/brand/LogoPlaceholder";
+import { v3NavForRole } from "@/v3/lib/nav";
+import { v3RoleFromUser, V3_ROLE_LABELS } from "@/v3/lib/roles";
+
+export function V3Shell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const { user, logout } = useAuth();
+  const role = v3RoleFromUser(user);
+  const items = v3NavForRole(role);
+  const name = user?.fullName || user?.email || "Compte";
+
+  return (
+    <div className="v3-app">
+      <div className="v3-shell">
+        <aside className="v3-side">
+          <div className="v3-brand mb-4 px-2">
+            <LogoPlaceholder size="xs" />
+            <div>
+              <p className="v3-brand-title">CNE Planning</p>
+              <p className="v3-brand-sub">V3 — web</p>
+            </div>
+          </div>
+          {items.map((item) => {
+            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            return (
+              <Link key={item.href} href={item.href} data-active={active ? "true" : "false"}>
+                <span>{item.emoji}</span>
+                {item.label}
+              </Link>
+            );
+          })}
+          <button type="button" className="v3-btn v3-btn-ghost mt-auto" onClick={() => void logout()}>
+            Déconnexion
+          </button>
+        </aside>
+
+        <div className="min-w-0 flex-1">
+          <div className="v3-main">
+            <header className="v3-topbar">
+              <div className="v3-brand">
+                <LogoPlaceholder size="xs" className="md:hidden" />
+                <div className="min-w-0">
+                  <p className="v3-brand-title truncate">{name}</p>
+                  <p className="v3-brand-sub truncate">Centre National — CNE Planning</p>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="v3-role-pill">{V3_ROLE_LABELS[role]}</span>
+                <button type="button" className="v3-btn v3-btn-ghost md:hidden" onClick={() => void logout()}>
+                  Sortir
+                </button>
+              </div>
+            </header>
+            {children}
+          </div>
+        </div>
+      </div>
+
+      <nav className="v3-nav" aria-label="Navigation CNE">
+        {items.map((item) => {
+          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          return (
+            <Link key={item.href} href={item.href} data-active={active ? "true" : "false"}>
+              <span className="v3-nav-emoji">{item.emoji}</span>
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
