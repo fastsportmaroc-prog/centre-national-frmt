@@ -1,0 +1,38 @@
+import type { V3Role } from "./roles";
+
+export type V3NavItem = {
+  href: string;
+  label: string;
+  emoji: string;
+};
+
+const AUJOURDHUI: V3NavItem = { href: "/v3/aujourdhui", label: "Aujourd'hui", emoji: "📅" };
+const SEMAINE: V3NavItem = { href: "/v3/semaine", label: "Semaine", emoji: "🗓️" };
+const PROGRAMME: V3NavItem = { href: "/v3/programme", label: "Programme", emoji: "📋" };
+const TERRAINS: V3NavItem = { href: "/v3/terrains", label: "Terrains & Infra", emoji: "🎾" };
+const HEBERGEMENT: V3NavItem = { href: "/v3/hebergement", label: "Hébergement", emoji: "🛏️" };
+const RESTAURATION: V3NavItem = { href: "/v3/restauration", label: "Repas", emoji: "🍽️" };
+const QR: V3NavItem = { href: "/v3/qr", label: "Mon QR", emoji: "🔳" };
+const SCAN: V3NavItem = { href: "/v3/scan", label: "Scan", emoji: "📷" };
+
+export function v3NavForRole(role: V3Role): V3NavItem[] {
+  if (role === "admin") {
+    return [PROGRAMME, TERRAINS, HEBERGEMENT, RESTAURATION];
+  }
+  if (role === "coach") {
+    return [PROGRAMME, TERRAINS, AUJOURDHUI];
+  }
+  if (role === "consultation") {
+    return [PROGRAMME, TERRAINS];
+  }
+  if (role === "traiteur") {
+    return [SCAN, RESTAURATION];
+  }
+  return [AUJOURDHUI, SEMAINE, QR];
+}
+
+export function v3HomeForRole(role: V3Role): string {
+  if (role === "admin" || role === "coach" || role === "consultation") return PROGRAMME.href;
+  if (role === "traiteur") return SCAN.href;
+  return AUJOURDHUI.href;
+}

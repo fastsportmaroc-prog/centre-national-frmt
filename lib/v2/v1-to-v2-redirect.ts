@@ -36,7 +36,7 @@ const PREFIX: Array<{ from: string; to: string }> = [
  * Query string is appended unchanged when provided.
  */
 export function resolveV2Redirect(pathname: string, search: string): string | null {
-  if (pathname.startsWith("/v2")) {
+  if (pathname.startsWith("/v2") || pathname.startsWith("/v3")) {
     return null;
   }
 

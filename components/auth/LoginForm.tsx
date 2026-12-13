@@ -1,14 +1,15 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { Lock } from "lucide-react";
+import { useActionState, useEffect, useState } from "react";
+import { Eye, EyeOff, Lock } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input, Label } from "@/components/ui/Input";
 import { initialAuthState } from "@/lib/auth/form-state";
 import { loginAction, signupAction } from "@/lib/auth/actions";
 import { isProductionRuntime } from "@/lib/env/runtime";
 import { cn } from "@/lib/utils/cn";
+
+const LAST_EMAIL_KEY = "v3-last-email";
 
 type Props = {
   projectRef?: string;
@@ -17,9 +18,11 @@ type Props = {
 
 export function LoginForm({ projectRef, configured }: Props) {
   const isProd = isProductionRuntime();
-  const searchParams = useSearchParams();
-  const redirect = searchParams.get("redirect") ?? "/v2/dashboard";
+  const redirect = "/v3/programme";
   const [mode, setMode] = useState<"login" | "signup">("login");
+  const [email, setEmail] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [remember, setRemember] = useState(true);
 
   const [loginState, loginFormAction, loginPending] = useActionState(loginAction, initialAuthState);
   const [signupState, signupFormAction, signupPending] = useActionState(signupAction, initialAuthState);
@@ -27,6 +30,11 @@ export function LoginForm({ projectRef, configured }: Props) {
   const state = mode === "login" ? loginState : signupState;
   const pending = mode === "login" ? loginPending : signupPending;
   const formAction = mode === "login" ? loginFormAction : signupFormAction;
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem(LAST_EMAIL_KEY);
+    if (saved) setEmail(saved);
+  }, []);
 
   if (!configured) {
     return (
@@ -47,7 +55,10 @@ export function LoginForm({ projectRef, configured }: Props) {
           <button
             key={tab}
             type="button"
-            onClick={() => setMode(tab)}
+            onClick={() => {
+              setMode(tab);
+              setShowPassword(false);
+            }}
             className={cn(
               "login-v3-tab flex-1 pb-3 text-sm font-medium transition-colors",
               mode === tab
@@ -66,7 +77,16 @@ export function LoginForm({ projectRef, configured }: Props) {
         </p>
       )}
 
-      <form action={formAction} className="space-y-5">
+      <form
+        method="post"
+        action={formAction}
+        className="space-y-5"
+        onSubmit={() => {
+          setShowPassword(false);
+          const value = email.trim();
+          if (value) window.localStorage.setItem(LAST_EMAIL_KEY, value);
+        }}
+      >
         <input type="hidden" name="redirect" value={redirect} />
 
         {mode === "signup" && (
@@ -93,9 +113,11 @@ export function LoginForm({ projectRef, configured }: Props) {
             name="email"
             type="email"
             required
-            autoComplete="email"
+            autoComplete="username"
             placeholder="nom@frmt.ma"
             className="login-v3-input"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
           />
         </div>
 
@@ -103,17 +125,39 @@ export function LoginForm({ projectRef, configured }: Props) {
           <Label htmlFor="password" className="login-v3-label">
             Mot de passe
           </Label>
-          <Input
-            id="password"
-            name="password"
-            type="password"
-            required
-            minLength={6}
-            autoComplete={mode === "login" ? "current-password" : "new-password"}
-            placeholder="••••••••"
-            className="login-v3-input"
-          />
+          <div className="login-v3-password">
+            <Input
+              id="password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              required
+              minLength={6}
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              placeholder="••••••••"
+              className="login-v3-input"
+            />
+            <button
+              type="button"
+              className="login-v3-eye"
+              aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+              onClick={() => setShowPassword((v) => !v)}
+            >
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
         </div>
+
+        {mode === "login" ? (
+          <label className="login-v3-remember">
+            <input
+              type="checkbox"
+              name="remember"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+            />
+            Rester connecté
+          </label>
+        ) : null}
 
         {state.error && (
           <div className="login-v3-alert login-v3-alert--error" role="alert">

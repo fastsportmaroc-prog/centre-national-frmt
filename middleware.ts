@@ -8,7 +8,7 @@ export async function middleware(request: NextRequest) {
     request.nextUrl.search
   );
   if (v2Target) {
-    return NextResponse.redirect(new URL(v2Target, request.url));
+    return NextResponse.redirect(new URL("/v3/programme", request.url));
   }
 
   return updateSession(request);
@@ -16,6 +16,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|robots.txt|sw.js|manifest.webmanifest|icons/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

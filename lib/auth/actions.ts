@@ -6,8 +6,26 @@ import { mapAuthErrorMessage } from "@/lib/auth/errors";
 import type { AuthFormState } from "@/lib/auth/form-state";
 import { isProductionRuntime } from "@/lib/env/runtime";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { cookies } from "next/headers";
+import { cookieOptionsForStay, isSupabaseAuthCookie, V3_STAY_COOKIE } from "@/lib/auth/session-persist";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getServerSupabaseEnv, validateSupabaseEnvMatch } from "@/lib/supabase/server-env";
+import { v3PostLoginPath } from "@/v3/lib/roles.server";
+
+async function applyStayConnected(stayConnected: boolean) {
+  const store = await cookies();
+  store.set(V3_STAY_COOKIE, stayConnected ? "1" : "0", {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    ...(stayConnected ? { maxAge: 60 * 60 * 24 * 400 } : {}),
+  });
+  if (stayConnected) return;
+  for (const cookie of store.getAll()) {
+    if (!isSupabaseAuthCookie(cookie.name)) continue;
+    store.set(cookie.name, cookie.value, cookieOptionsForStay({ httpOnly: true }, false));
+  }
+}
 
 async function signInEmailPassword(email: string, password: string) {
   const envMismatch = validateSupabaseEnvMatch(
@@ -69,8 +87,6 @@ export async function loginAction(
 
   const email = String(formData.get("email") ?? "");
   const password = String(formData.get("password") ?? "");
-  const redirectTo = String(formData.get("redirect") ?? "/v2/dashboard");
-
   if (!email.trim() || !password) {
     return { error: "Email et mot de passe requis.", message: null };
   }
@@ -84,8 +100,9 @@ export async function loginAction(
     };
   }
 
+  await applyStayConnected(formData.get("remember") === "on");
   revalidatePath("/", "layout");
-  redirect(redirectTo.startsWith("/") ? redirectTo : "/dashboard");
+  redirect(v3PostLoginPath());
 }
 
 export async function signupAction(
@@ -120,8 +137,9 @@ export async function signupAction(
   }
 
   if (data.session) {
+    await applyStayConnected(true);
     revalidatePath("/", "layout");
-    redirect("/v2/dashboard");
+    redirect(v3PostLoginPath());
   }
 
   return {
