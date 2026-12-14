@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getAuthUserFromServer } from "@/lib/auth/server-session";
+import { v3GetRole, v3GetUser } from "@/v3/lib/session.server";
 import { ProgrammeWeek } from "@/v3/components/ProgrammeWeek";
 import { v3TodayISO } from "@/v3/lib/format";
 import { v3HomeForRole } from "@/v3/lib/nav";
@@ -7,15 +7,13 @@ import { loadCatalogueCoachs, loadCatalogueJoueurs } from "@/v3/lib/catalogue.se
 import { loadSemaineProgramme } from "@/v3/lib/programme.server";
 import { v3CanAddPersonnes } from "@/v3/lib/admins";
 import { v3CanEditProgramme, v3CanSeeProgramme, v3IsConsultation } from "@/v3/lib/roles";
-import { v3RoleFromSession } from "@/v3/lib/roles.server";
 
 type Props = {
   searchParams: Promise<{ date?: string }>;
 };
 
 export default async function V3ProgrammePage({ searchParams }: Props) {
-  const user = await getAuthUserFromServer();
-  const role = await v3RoleFromSession(user);
+  const [user, role] = await Promise.all([v3GetUser(), v3GetRole()]);
   if (!v3CanSeeProgramme(role)) {
     redirect(v3HomeForRole(role));
   }

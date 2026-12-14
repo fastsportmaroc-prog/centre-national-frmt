@@ -1527,3 +1527,40 @@
     bottom: 96px;
   }
 }
+
+
+/* --- Navigation mobile : réaction immédiate, zone de tap iPhone --- */
+.v3-nav {
+  min-height: calc(64px + env(safe-area-inset-bottom));
+}
+
+.v3-nav a {
+  min-height: 56px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.08s ease, background-color 0.12s ease;
+}
+
+.v3-nav a:active {
+  transform: scale(0.94);
+  background: #e8f5ee;
+}
+
+.v3-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 80;
+  background: linear-gradient(90deg, var(--v3-green), var(--v3-green-2), var(--v3-green));
+  background-size: 200% 100%;
+  animation: v3-progress 0.9s linear infinite;
+}
+
+@keyframes v3-progress {
+  from { background-position: 200% 0; }
+  to { background-position: 0 0; }
+}

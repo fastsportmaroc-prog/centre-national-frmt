@@ -22,7 +22,7 @@ export function LectureSuivi({ stats, cible, programmeId, seanceId, compact, onR
   const [error, setError] = useState<string | null>(null);
 
   if (!stats) return null;
-  if (stats.total === 0 && stats.joueurs.length === 0) return null;
+  if (stats.total === 0) return null;
 
   const label = `Lu ${stats.lus}/${stats.total}`;
   const nonLus = stats.joueurs.filter((j) => !j.sansCompte && !j.lu).length;

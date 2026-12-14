@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getAuthUserFromServer } from "@/lib/auth/server-session";
+import { v3GetRole, v3GetUser } from "@/v3/lib/session.server";
 import { TerrainsOccupancy } from "@/v3/components/TerrainsOccupancy";
 import { v3CanAddPersonnes } from "@/v3/lib/admins";
 import { loadCatalogueCoachs, loadCatalogueJoueurs } from "@/v3/lib/catalogue.server";
@@ -8,15 +8,13 @@ import { v3HomeForRole } from "@/v3/lib/nav";
 import { loadOccupationJour, loadOccupationSemaine } from "@/v3/lib/occupancy.server";
 import { loadSemaineProgramme } from "@/v3/lib/programme.server";
 import { v3CanEditProgramme, v3CanSeeTerrains } from "@/v3/lib/roles";
-import { v3RoleFromSession } from "@/v3/lib/roles.server";
 
 type Props = {
   searchParams: Promise<{ date?: string }>;
 };
 
 export default async function V3TerrainsPage({ searchParams }: Props) {
-  const user = await getAuthUserFromServer();
-  const role = await v3RoleFromSession(user);
+  const [user, role] = await Promise.all([v3GetUser(), v3GetRole()]);
   if (!v3CanSeeTerrains(role)) {
     redirect(v3HomeForRole(role));
   }

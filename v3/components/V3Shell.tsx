@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -13,6 +14,18 @@ export function V3Shell({ children, role }: { children: React.ReactNode; role: V
   const { user, logout } = useAuth();
   const items = v3NavForRole(role);
   const name = user?.fullName || user?.email || "Compte";
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
+
+  const isActive = (href: string) =>
+    pendingHref ? pendingHref === href : pathname === href || pathname.startsWith(`${href}/`);
+
+  const onNav = (href: string) => {
+    if (pathname !== href) setPendingHref(href);
+  };
 
   return (
     <div className="v3-app">
@@ -26,9 +39,15 @@ export function V3Shell({ children, role }: { children: React.ReactNode; role: V
             </div>
           </div>
           {items.map((item) => {
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active = isActive(item.href);
             return (
-              <Link key={item.href} href={item.href} data-active={active ? "true" : "false"}>
+              <Link
+                key={item.href}
+                href={item.href}
+                prefetch
+                onClick={() => onNav(item.href)}
+                data-active={active ? "true" : "false"}
+              >
                 <span>{item.emoji}</span>
                 {item.label}
               </Link>
@@ -62,11 +81,18 @@ export function V3Shell({ children, role }: { children: React.ReactNode; role: V
         </div>
       </div>
 
+      {pendingHref ? <div className="v3-progress" aria-hidden="true" /> : null}
       <nav className="v3-nav" aria-label="Navigation CNE">
         {items.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const active = isActive(item.href);
           return (
-            <Link key={item.href} href={item.href} data-active={active ? "true" : "false"}>
+            <Link
+              key={item.href}
+              href={item.href}
+              prefetch
+              onClick={() => onNav(item.href)}
+              data-active={active ? "true" : "false"}
+            >
               <span className="v3-nav-emoji">{item.emoji}</span>
               {item.label}
             </Link>

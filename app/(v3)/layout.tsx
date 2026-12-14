@@ -1,9 +1,15 @@
-import { getAuthUserFromServer } from "@/lib/auth/server-session";
 import { V3LayoutClient } from "@/v3/components/V3LayoutClient";
-import { v3RoleFromSession } from "@/v3/lib/roles.server";
+import { v3GetRole, v3GetUser } from "@/v3/lib/session.server";
 import "@/v3/styles.css";
 
 export const dynamic = "force-dynamic";
+
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover" as const,
+  themeColor: "#006233",
+};
 
 export const metadata = {
   title: "CNE Planning",
@@ -20,8 +26,7 @@ export const metadata = {
 };
 
 export default async function V3RootLayout({ children }: { children: React.ReactNode }) {
-  const initialUser = await getAuthUserFromServer();
-  const role = await v3RoleFromSession(initialUser);
+  const [initialUser, role] = await Promise.all([v3GetUser(), v3GetRole()]);
   return (
     <V3LayoutClient initialUser={initialUser} role={role}>
       {children}
