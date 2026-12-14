@@ -88,7 +88,6 @@ export function SeanceForm({
   defaultDate,
   defaultHeure = "09:00",
   lastCoachId = null,
-  groupesRecents = [],
   draft = null,
   semainePubliee = false,
   canAddPersonnes = false,
@@ -335,11 +334,6 @@ export function SeanceForm({
     setJoueurIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
-  function applyGroupe(ids: string[]) {
-    setJoueurIds(ids);
-    setPlayersOpen(true);
-  }
-
   async function onAddJoueur() {
     setAjoutPending(true);
     setError(null);
@@ -550,23 +544,6 @@ export function SeanceForm({
             </button>
           ) : null}
         </div>
-        {groupesRecents.length ? (
-          <div className="v3-groupes">
-            <p className="v3-lead mb-0">Groupes récents</p>
-            <div className="v3-chips">
-              {groupesRecents.map((g) => (
-                <button
-                  key={g.joueurIds.join("-")}
-                  type="button"
-                  className="v3-chip"
-                  onClick={() => applyGroupe(g.joueurIds)}
-                >
-                  {g.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
         <button
           type="button"
           className="v3-input v3-player-toggle"
