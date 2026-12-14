@@ -100,8 +100,24 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
     [filtres_, load.factures, filtreActif],
   );
   const mensuel = useMemo(() => v3HebParMois(filtres_), [filtres_]);
-  const joueurs = useMemo(() => v3HebParPersonne(load.sejours, filtres_, "joueur"), [load.sejours, filtres_]);
-  const staff = useMemo(() => v3HebParPersonne(load.sejours, filtres_, "staff"), [load.sejours, filtres_]);
+  const periodeActive = Boolean(filtres.annee || filtres.mois || filtres.personne);
+  const reglees = useMemo(
+    () => new Set(load.factures.filter((f) => f.statut === "reglee").map((f) => f.id)),
+    [load.factures],
+  );
+  const joueurs = useMemo(
+    () => v3HebParPersonne(load.sejours, filtres_, "joueur", reglees, periodeActive),
+    [load.sejours, filtres_, reglees, periodeActive],
+  );
+  const staff = useMemo(
+    () => v3HebParPersonne(load.sejours, filtres_, "staff", reglees, periodeActive),
+    [load.sejours, filtres_, reglees, periodeActive],
+  );
+  const libellePeriode = filtres.mois
+    ? `${V3_MOIS_FR[Number(filtres.mois) - 1] ?? ""}${filtres.annee ? ` ${filtres.annee}` : ""}`
+    : filtres.annee
+      ? filtres.annee
+      : "Période";
 
   function refresh(msg: string) {
     setToast(msg);
@@ -463,23 +479,21 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
                 <Avatar nom={p.nom} url={p.photoUrl} />
                 <span className="heb-personne-nom">
                   <strong>{p.nom}</strong>
-                  <small>{p.nuitees} nuitées · {p.sejours.length} séjour{p.sejours.length > 1 ? "s" : ""}</small>
+                  <small>
+                    {periodeActive ? p.nuiteesPeriode : p.nuitees} nuitées · {p.sejours.length} séjour
+                    {p.sejours.length > 1 ? "s" : ""}
+                  </small>
                 </span>
                 <span className="heb-personne-chiffres">
-                  <small>{filtreActif ? "Période" : "Ce mois"}</small>
-                  <strong>
-                    {v3Dh(
-                      filtreActif
-                        ? p.montantPeriode
-                        : p.sejours
-                            .filter((s) => s.dateArrivee.slice(0, 7) === new Date().toISOString().slice(0, 7))
-                            .reduce((a, s) => a + s.montant, 0),
-                    )}
-                  </strong>
-                </span>
-                <span className="heb-personne-chiffres">
-                  <small>Cumul</small>
-                  <strong className="heb-green">{v3Dh(p.cumul)}</strong>
+                  <small>{periodeActive ? libellePeriode : "Cumul"}</small>
+                  <strong className="heb-green">{v3Dh(periodeActive ? p.montantPeriode : p.cumul)}</strong>
+                  {periodeActive ? (
+                    <small>Cumul {v3Dh(p.cumul)}</small>
+                  ) : p.aRegler > 0 ? (
+                    <small className="heb-a-regler">À régler {v3Dh(p.aRegler)}</small>
+                  ) : (
+                    <small className="heb-regle">✓ Tout réglé</small>
+                  )}
                 </span>
               </button>
               {ouvert === p.key ? (
@@ -493,7 +507,9 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
                         {s.nbNuitees} n. · {s.typeChambre === "double" ? "Double" : "Indiv."}
                       </span>
                       <span className="heb-strong">{v3Dh(s.montant)}</span>
-                      <span className="heb-muted">{s.factureNumero ? `Fact. ${s.factureNumero}` : "Non facturé"}</span>
+                      <span className={s.factureId && reglees.has(s.factureId) ? "heb-regle" : "heb-a-regler"}>
+                        {s.factureId && reglees.has(s.factureId) ? "✓ Réglé" : s.factureId ? "À régler" : "Non facturé"}
+                      </span>
                     </li>
                   ))}
                 </ul>

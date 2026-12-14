@@ -1608,10 +1608,10 @@
 .heb-personne-nom strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--v3-ink); }
 .heb-personne-nom small, .heb-personne-chiffres small { color: var(--v3-muted); font-size: 11px; }
 .heb-personne-chiffres { display: flex; flex-direction: column; align-items: flex-end; }
-@media (max-width: 520px) {
-  .heb-personne-head { grid-template-columns: auto 1fr auto; }
-  .heb-personne-chiffres:nth-of-type(3) { display: none; }
-}
+.heb-personne-head { grid-template-columns: auto 1fr auto; }
+.heb-personne-chiffres strong { font-size: 16px; }
+.heb-a-regler { color: #b91c1c !important; font-weight: 700; }
+.heb-regle { color: var(--v3-green) !important; font-weight: 700; }
 .heb-avatar { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; background: #e8f5ee; flex: 0 0 auto; }
 .heb-avatar-txt { display: inline-flex; align-items: center; justify-content: center; color: var(--v3-green); font-weight: 800; font-size: 14px; }
 .heb-histo { list-style: none; margin: 0; padding: 0 14px 12px; display: flex; flex-direction: column; gap: 6px; }

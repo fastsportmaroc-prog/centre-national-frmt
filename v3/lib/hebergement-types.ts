@@ -191,8 +191,10 @@ export type V3HebLignePersonne = {
   type: "joueur" | "staff";
   photoUrl: string | null;
   nuitees: number;
+  nuiteesPeriode: number;
   montantPeriode: number;
   cumul: number;
+  aRegler: number;
   sejours: V3HebSejour[];
 };
 
@@ -201,6 +203,8 @@ export function v3HebParPersonne(
   tous: V3HebSejour[],
   filtres: V3HebSejour[],
   type: "joueur" | "staff",
+  facturesReglees: Set<string> = new Set(),
+  periodeActive = false,
 ): V3HebLignePersonne[] {
   const map = new Map<string, V3HebLignePersonne>();
   for (const s of tous) {
@@ -213,19 +217,31 @@ export function v3HebParPersonne(
         type,
         photoUrl: s.photoUrl,
         nuitees: 0,
+        nuiteesPeriode: 0,
         montantPeriode: 0,
         cumul: 0,
+        aRegler: 0,
         sejours: [],
       } as V3HebLignePersonne);
     row.nuitees += s.nbNuitees;
     row.cumul += s.montant;
+    if (!s.factureId || !facturesReglees.has(s.factureId)) row.aRegler += s.montant;
     row.sejours.push(s);
     map.set(s.personneKey, row);
   }
   const ids = new Set(filtres.map((s) => s.id));
   for (const row of map.values()) {
-    row.montantPeriode = row.sejours.filter((s) => ids.has(s.id)).reduce((a, s) => a + s.montant, 0);
+    const periode = row.sejours.filter((s) => ids.has(s.id));
+    row.montantPeriode = periode.reduce((a, s) => a + s.montant, 0);
+    row.nuiteesPeriode = periode.reduce((a, s) => a + s.nbNuitees, 0);
     row.sejours.sort((a, b) => b.dateArrivee.localeCompare(a.dateArrivee));
   }
-  return [...map.values()].sort((a, b) => b.cumul - a.cumul);
+  const rows = [...map.values()];
+  if (periodeActive) {
+    // Filtre mois / année / personne : seules les personnes hébergées sur la période, triées par montant.
+    return rows
+      .filter((r) => r.montantPeriode > 0 && filtres.some((s) => s.personneKey === r.key))
+      .sort((a, b) => b.montantPeriode - a.montantPeriode || a.nom.localeCompare(b.nom, "fr"));
+  }
+  return rows.sort((a, b) => b.cumul - a.cumul || a.nom.localeCompare(b.nom, "fr"));
 }
