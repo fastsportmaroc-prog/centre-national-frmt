@@ -96,7 +96,7 @@ export function V3Shell({ children, role }: { children: React.ReactNode; role: V
               data-active={active ? "true" : "false"}
             >
               <span className="v3-nav-emoji">{item.emoji}</span>
-              {item.label}
+              <span className="v3-nav-label">{items.length > 5 ? item.court ?? item.label : item.label}</span>
             </Link>
           );
         })}

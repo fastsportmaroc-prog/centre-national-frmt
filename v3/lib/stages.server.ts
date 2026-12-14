@@ -27,7 +27,7 @@ export async function loadStages(): Promise<V3StagesLoad> {
     db.from("app_stages").select("*").order("date_debut", { ascending: false }),
     db.from("app_stage_participants").select("stage_id, joueur_id, statut_participation, observations"),
     db.from("app_stage_staff").select("stage_id, entraineur_id, nom_libre, role, entraineurs(prenom, nom)"),
-    db.from("app_seances").select("stage_id, duree_minutes, terrain_id, annulee").not("stage_id", "is", null),
+    db.from("app_seances").select("stage_id, date_seance, heure_debut, duree_minutes, terrain_id, coach_id, coach2_id, annulee").not("stage_id", "is", null),
     db.from("app_heb_sejours").select("stage_id, nb_nuitees, montant, part_chambre, joueur_id, entraineur_id, nom_libre").not("stage_id", "is", null),
     db.from("joueurs").select("id, prenom, nom, club, categorie_age, sexe, date_naissance, statut"),
     db.from("entraineurs").select("id, prenom, nom"),
@@ -81,6 +81,16 @@ export async function loadStages(): Promise<V3StagesLoad> {
           role: s.role as V3StaffRole,
         })),
       seances: sea.length,
+      seancesDetail: sea.map((x) => {
+        const [h, m] = String(x.heure_debut ?? "00:00").split(":").map(Number);
+        return {
+          date: x.date_seance as string,
+          debut: (h ?? 0) * 60 + (m ?? 0),
+          duree: Number(x.duree_minutes ?? 0),
+          terrain: Boolean(x.terrain_id),
+          coachs: [x.coach_id, x.coach2_id].filter(Boolean) as string[],
+        };
+      }),
       minutesTerrains: sea.filter((s) => s.terrain_id).reduce((n, s) => n + Number(s.duree_minutes ?? 0), 0),
       sejours: sej.length,
       hebergesPersonnes: personnes.size,

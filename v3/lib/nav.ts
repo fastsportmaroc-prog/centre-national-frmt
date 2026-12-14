@@ -4,15 +4,17 @@ export type V3NavItem = {
   href: string;
   label: string;
   emoji: string;
+  /** Libellé court pour la barre du bas sur mobile. */
+  court?: string;
 };
 
 const AUJOURDHUI: V3NavItem = { href: "/v3/aujourdhui", label: "Aujourd'hui", emoji: "📅" };
 const SEMAINE: V3NavItem = { href: "/v3/semaine", label: "Semaine", emoji: "🗓️" };
-const PROGRAMME: V3NavItem = { href: "/v3/programme", label: "Programme", emoji: "📋" };
-const TERRAINS: V3NavItem = { href: "/v3/terrains", label: "Terrains & Infra", emoji: "🎾" };
-const HEBERGEMENT: V3NavItem = { href: "/v3/hebergement", label: "Hébergement", emoji: "🛏️" };
+const PROGRAMME: V3NavItem = { href: "/v3/programme", label: "Programme", emoji: "📋", court: "Prog." };
+const TERRAINS: V3NavItem = { href: "/v3/terrains", label: "Terrains & Infra", emoji: "🎾", court: "Terrains" };
+const HEBERGEMENT: V3NavItem = { href: "/v3/hebergement", label: "Hébergement", emoji: "🛏️", court: "Héberg." };
 const RESTAURATION: V3NavItem = { href: "/v3/restauration", label: "Repas", emoji: "🍽️" };
-const PERFORMANCE: V3NavItem = { href: "/v3/performance", label: "Performance", emoji: "⚡" };
+const PERFORMANCE: V3NavItem = { href: "/v3/performance", label: "Performance", emoji: "⚡", court: "Perf." };
 const STAGES: V3NavItem = { href: "/v3/stages", label: "Stages", emoji: "🏆" };
 const PRESENCE: V3NavItem = { href: "/v3/presence", label: "Effectif", emoji: "👥" };
 const QR: V3NavItem = { href: "/v3/qr", label: "Mon QR", emoji: "🔳" };

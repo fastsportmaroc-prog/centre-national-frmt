@@ -63,6 +63,8 @@ export type V3StageStaff = {
   role: V3StaffRole;
 };
 
+export type V3StageSeance = { date: string; debut: number; duree: number; terrain: boolean; coachs: string[] };
+
 export type V3Stage = {
   id: string;
   intitule: string;
@@ -89,6 +91,7 @@ export type V3Stage = {
   staff: V3StageStaff[];
   /** Agrégats issus des modules existants (pas de double saisie). */
   seances: number;
+  seancesDetail: V3StageSeance[];
   minutesTerrains: number;
   sejours: number;
   hebergesPersonnes: number;

@@ -1981,3 +1981,20 @@
   .v3-nav { padding-left: 4px; padding-right: 4px; }
   .v3-nav a { font-size: 10px; padding: 0 1px; }
 }
+
+/* Barre du bas mobile : libellés sans chevauchement (jusqu'à 7 onglets). */
+.v3-nav a {
+  min-width: 0;
+  padding: 0 2px;
+  font-size: 10.5px;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.v3-nav-label {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
