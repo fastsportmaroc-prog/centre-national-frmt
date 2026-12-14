@@ -13,13 +13,14 @@ const TERRAINS: V3NavItem = { href: "/v3/terrains", label: "Terrains & Infra", e
 const HEBERGEMENT: V3NavItem = { href: "/v3/hebergement", label: "Hébergement", emoji: "🛏️" };
 const RESTAURATION: V3NavItem = { href: "/v3/restauration", label: "Repas", emoji: "🍽️" };
 const PERFORMANCE: V3NavItem = { href: "/v3/performance", label: "Performance", emoji: "⚡" };
+const STAGES: V3NavItem = { href: "/v3/stages", label: "Stages", emoji: "🏆" };
 const PRESENCE: V3NavItem = { href: "/v3/presence", label: "Effectif", emoji: "👥" };
 const QR: V3NavItem = { href: "/v3/qr", label: "Mon QR", emoji: "🔳" };
 const SCAN: V3NavItem = { href: "/v3/scan", label: "Scan", emoji: "📷" };
 
 export function v3NavForRole(role: V3Role): V3NavItem[] {
   if (role === "admin") {
-    return [PRESENCE, PROGRAMME, TERRAINS, PERFORMANCE, HEBERGEMENT, RESTAURATION];
+    return [PRESENCE, PROGRAMME, TERRAINS, STAGES, PERFORMANCE, HEBERGEMENT, RESTAURATION];
   }
   if (role === "coach") {
     return [PROGRAMME, TERRAINS, PERFORMANCE, AUJOURDHUI];

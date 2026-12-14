@@ -1,0 +1,129 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
+import { v3LogError } from "./log";
+import { v3GetRole } from "./session.server";
+import type { V3PartStatut, V3StageSexe, V3StageStatut, V3StageType, V3StaffRole } from "./stages-types";
+
+export type V3StageResult = { ok: boolean; error: string | null; id?: string };
+
+export type V3StageInput = {
+  id?: string | null;
+  intitule: string;
+  categorie: string | null;
+  sexe: V3StageSexe;
+  type: V3StageType;
+  dateDebut: string;
+  dateFin: string;
+  lieu: string | null;
+  objectif: string | null;
+  responsableId: string | null;
+  statut: V3StageStatut;
+  effectifAnnonce: number | null;
+  hebergement: string | null;
+  restauration: string | null;
+  transport: string | null;
+  materiel: string | null;
+  autresBesoins: string | null;
+  notes: string | null;
+  participantIds: string[];
+  staff: { entraineurId: string; role: V3StaffRole }[];
+};
+
+const PATH = "/v3/stages";
+const txt = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
+
+async function exigerAdmin(): Promise<V3StageResult | null> {
+  return (await v3GetRole()) === "admin" ? null : { ok: false, error: "Réservé aux administrateurs." };
+}
+
+export async function saveStageAction(input: V3StageInput): Promise<V3StageResult> {
+  const refus = await exigerAdmin();
+  if (refus) return refus;
+  if (!txt(input.intitule)) return { ok: false, error: "Intitulé obligatoire." };
+  if (!input.dateDebut || !input.dateFin || input.dateFin < input.dateDebut) return { ok: false, error: "Dates invalides." };
+  const db = await getSupabaseServerDataClient();
+  const row = {
+    intitule: input.intitule.trim(),
+    categorie: txt(input.categorie),
+    sexe: input.sexe,
+    type_stage: input.type,
+    date_debut: input.dateDebut,
+    date_fin: input.dateFin,
+    lieu: txt(input.lieu),
+    objectif: txt(input.objectif),
+    responsable_id: input.responsableId || null,
+    statut: input.statut,
+    effectif_annonce: input.effectifAnnonce != null && input.effectifAnnonce >= 0 ? Math.round(input.effectifAnnonce) : null,
+    hebergement: txt(input.hebergement),
+    restauration: txt(input.restauration),
+    transport: txt(input.transport),
+    materiel: txt(input.materiel),
+    autres_besoins: txt(input.autresBesoins),
+    notes: txt(input.notes),
+    updated_at: new Date().toISOString(),
+  };
+  let id = input.id ?? null;
+  if (id) {
+    const { error } = await db.from("app_stages").update(row).eq("id", id);
+    if (error) return { ok: false, error: error.message };
+  } else {
+    const { data, error } = await db.from("app_stages").insert({ ...row, source: "Saisie application" }).select("id").single();
+    if (error || !data) return { ok: false, error: error?.message ?? "Création impossible." };
+    id = data.id as string;
+  }
+
+  // Participants : on garde statut/observations des existants, on ajoute/retire le reste.
+  const { data: exist } = await db.from("app_stage_participants").select("joueur_id").eq("stage_id", id);
+  const avant = new Set((exist ?? []).map((p) => p.joueur_id as string));
+  const voulus = new Set(input.participantIds);
+  const aRetirer = [...avant].filter((j) => !voulus.has(j));
+  const aAjouter = [...voulus].filter((j) => !avant.has(j));
+  if (aRetirer.length) await db.from("app_stage_participants").delete().eq("stage_id", id).in("joueur_id", aRetirer);
+  if (aAjouter.length) {
+    const { error } = await db
+      .from("app_stage_participants")
+      .insert(aAjouter.map((joueur_id) => ({ stage_id: id, joueur_id, statut_participation: "convoque" })));
+    if (error) v3LogError("stage participants", error);
+  }
+
+  // Staff (entraîneurs de la base) : remplacé ; les encadrants en nom libre sont conservés.
+  await db.from("app_stage_staff").delete().eq("stage_id", id).not("entraineur_id", "is", null);
+  if (input.staff.length) {
+    const vus = new Set<string>();
+    const rows = input.staff
+      .filter((s) => s.entraineurId && !vus.has(`${s.entraineurId}|${s.role}`) && vus.add(`${s.entraineurId}|${s.role}`))
+      .map((s) => ({ stage_id: id, entraineur_id: s.entraineurId, role: s.role }));
+    const { error } = await db.from("app_stage_staff").insert(rows);
+    if (error) v3LogError("stage staff", error);
+  }
+
+  revalidatePath(PATH);
+  return { ok: true, error: null, id };
+}
+
+export async function statutParticipationAction(stageId: string, joueurId: string, statut: V3PartStatut): Promise<V3StageResult> {
+  const refus = await exigerAdmin();
+  if (refus) return refus;
+  const db = await getSupabaseServerDataClient();
+  const { error } = await db
+    .from("app_stage_participants")
+    .update({ statut_participation: statut })
+    .eq("stage_id", stageId)
+    .eq("joueur_id", joueurId);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath(PATH);
+  return { ok: true, error: null };
+}
+
+export async function supprimerStageAction(stageId: string): Promise<V3StageResult> {
+  const refus = await exigerAdmin();
+  if (refus) return refus;
+  const db = await getSupabaseServerDataClient();
+  // Les séances et séjours liés sont conservés (stage_id remis à null par la clé étrangère).
+  const { error } = await db.from("app_stages").delete().eq("id", stageId);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath(PATH);
+  return { ok: true, error: null };
+}
