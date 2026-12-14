@@ -7,6 +7,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { addDaysISO, rangesOverlap, seanceRange } from "./creneau";
 import { v3DureeMinutes, v3HeureInput, v3WeekDates, v3WeekTitle } from "./format";
 import {
+  V3_INFRA,
   V3_LIEU_SOINS,
   v3AxeEstKine,
   v3AxeEstPhysique,
@@ -157,6 +158,53 @@ export async function listTerrainsLibresAction(params: {
   };
 }
 
+const CAPACITE_FITNESS = 10;
+
+/** Salle fitness : plusieurs séances simultanées autorisées tant que le total reste ≤ 10 personnes. */
+async function conflitCapaciteFitness(
+  input: Pick<V3SeanceInput, "dateSeance" | "heureDebut" | "dureeMinutes" | "joueurIds">,
+  excludeId?: string | null
+): Promise<string | null> {
+  const supabase = await getSupabaseServerDataClient();
+  const { data: seances, error } = await supabase
+    .from("app_seances")
+    .select("id, heure_debut, duree_minutes")
+    .eq("date_seance", input.dateSeance)
+    .eq("terrain_id", V3_INFRA.SALLE_FITNESS)
+    .eq("annulee", false);
+  if (error) {
+    v3LogError("conflitCapaciteFitness", error);
+    return null;
+  }
+  const autres = (seances ?? []).filter((s) => s.id !== excludeId);
+  if (!autres.length) return null;
+  const { data: liens } = await supabase
+    .from("app_seance_joueurs")
+    .select("seance_id")
+    .in("seance_id", autres.map((s) => s.id as string));
+  const nbParSeance = new Map<string, number>();
+  for (const l of liens ?? []) nbParSeance.set(l.seance_id as string, (nbParSeance.get(l.seance_id as string) ?? 0) + 1);
+
+  const moi = seanceRange(input.dateSeance, input.heureDebut, input.dureeMinutes);
+  const plages = autres.map((s) => ({
+    ...seanceRange(input.dateSeance, String(s.heure_debut), Number(s.duree_minutes ?? 60)),
+    n: Math.max(1, nbParSeance.get(s.id as string) ?? 0),
+  }));
+  const instants = [moi.debut.getTime(), ...plages.map((p) => p.debut.getTime())].filter(
+    (t) => t >= moi.debut.getTime() && t < moi.fin.getTime()
+  );
+  let pic = 0;
+  for (const t of instants) {
+    const n =
+      Math.max(1, input.joueurIds.length) +
+      plages.filter((p) => p.debut.getTime() <= t && t < p.fin.getTime()).reduce((sum, p) => sum + p.n, 0);
+    pic = Math.max(pic, n);
+  }
+  return pic > CAPACITE_FITNESS
+    ? `Salle fitness complète : ${pic} personnes sur ce créneau (max ${CAPACITE_FITNESS}).`
+    : null;
+}
+
 async function collectConflits(
   input: Pick<V3SeanceInput, "dateSeance" | "heureDebut" | "dureeMinutes" | "terrainId" | "joueurIds">,
   excludeId?: string | null
@@ -167,7 +215,9 @@ async function collectConflits(
   let joueurs: string | null = null;
   const busyJoueurIds: string[] = [];
 
-  if (input.terrainId) {
+  if (input.terrainId === V3_INFRA.SALLE_FITNESS) {
+    court = await conflitCapaciteFitness(input, excludeId);
+  } else if (input.terrainId) {
     const free = await listTerrainsLibresAction({
       dateSeance: input.dateSeance,
       heureDebut: input.heureDebut,

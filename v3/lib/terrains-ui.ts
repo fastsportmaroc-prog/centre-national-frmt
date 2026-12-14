@@ -83,15 +83,28 @@ export function v3BandeauOccupation(terrains: V3Terrain[], blocs: V3OccupationBl
   return `Courts : ${v3LabelHeures(courtMinutes)} / ${used.length} courts utilisés · Terre battue ${v3LabelHeures(terre)} · Dur ${v3LabelHeures(dur)} · Salle ${v3LabelHeures(salle)} · Kiné ${v3LabelHeures(kine)}`;
 }
 
+/** Salle fitness : plusieurs séances en même temps, jusqu'à 10 personnes sans conflit. */
+export const V3_CAPACITE_FITNESS = 10;
+
 export function v3BlocsEnConflit(blocs: V3OccupationBloc[]): Set<string> {
   const ids = new Set<string>();
+  const fitness = blocs.filter((b) => b.terrainId === V3_INFRA.SALLE_FITNESS);
+  for (const a of fitness) {
+    const t = timeToMinutes(a.heureDebut);
+    const actifs = fitness.filter((b) => {
+      const b0 = timeToMinutes(b.heureDebut);
+      return b0 <= t && t < b0 + Math.max(1, b.dureeMinutes);
+    });
+    const personnes = actifs.reduce((sum, b) => sum + Math.max(1, b.joueursComplets.length), 0);
+    if (personnes > V3_CAPACITE_FITNESS) actifs.forEach((b) => ids.add(b.id));
+  }
   for (let i = 0; i < blocs.length; i++) {
     const a = blocs[i]!;
     const a0 = timeToMinutes(a.heureDebut);
     const a1 = a0 + Math.max(1, a.dureeMinutes);
     for (let j = i + 1; j < blocs.length; j++) {
       const b = blocs[j]!;
-      if (a.terrainId !== b.terrainId) continue;
+      if (a.terrainId !== b.terrainId || a.terrainId === V3_INFRA.SALLE_FITNESS) continue;
       const b0 = timeToMinutes(b.heureDebut);
       const b1 = b0 + Math.max(1, b.dureeMinutes);
       if (a0 < b1 && b0 < a1) {

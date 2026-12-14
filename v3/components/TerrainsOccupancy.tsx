@@ -419,6 +419,17 @@ export function TerrainsOccupancy({
             {columns.map((terrain) => {
               const empty = !data.blocs.some((b) => b.terrainId === terrain.id);
               const blocs = data.blocs.filter((b) => b.terrainId === terrain.id);
+              // Séances simultanées (ex. salle fitness) : affichées côte à côte.
+              const lanes = new Map<string, number>();
+              const finsParLane: number[] = [];
+              for (const bl of [...blocs].sort((x, y) => timeToMinutes(x.heureDebut) - timeToMinutes(y.heureDebut))) {
+                const debut = timeToMinutes(bl.heureDebut);
+                let lane = finsParLane.findIndex((fin) => fin <= debut);
+                if (lane < 0) lane = finsParLane.length;
+                finsParLane[lane] = debut + Math.max(1, bl.dureeMinutes);
+                lanes.set(bl.id, lane);
+              }
+              const nbLanes = Math.max(1, finsParLane.length);
               return (
                 <div key={terrain.id} className={`v3-occ-col${empty ? " is-empty" : ""}`}>
                   {hours.map((min) => (
@@ -439,6 +450,13 @@ export function TerrainsOccupancy({
                           top,
                           height,
                           background: bloc.couleur || "var(--v3-busy)",
+                          ...(nbLanes > 1
+                            ? {
+                                left: `calc(${((lanes.get(bloc.id) ?? 0) * 100) / nbLanes}% + 2px)`,
+                                width: `calc(${100 / nbLanes}% - 4px)`,
+                                right: "auto",
+                              }
+                            : {}),
                         }}
                         onClick={() => setDetail(bloc)}
                       >
