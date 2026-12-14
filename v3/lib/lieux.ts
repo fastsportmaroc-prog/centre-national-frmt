@@ -26,6 +26,14 @@ export const V3_LIEU_SOINS = "Salle de soins";
 export const V3_LIEU_SOINS_ID = "__soins__";
 export const V3_KINE_COL_ID = "__kine__";
 
+/** Kinésithérapeute du Centre — affecté automatiquement aux séances Kiné & soins. */
+export const V3_KINE_NOM = "Hassan BEDDAA";
+
+export function v3EstKinePersonne(prenom: string | null | undefined, nom: string | null | undefined): boolean {
+  const full = `${prenom ?? ""} ${nom ?? ""}`.toLowerCase();
+  return full.includes("beddaa") || full.includes("bedda");
+}
+
 /** Courts Tennis affichés dans /v3. */
 export const V3_COURTS_TENNIS: V3LieuDef[] = [
   { id: V3_INFRA.COURT_1, nom: "Court 1", groupe: "tennis" },

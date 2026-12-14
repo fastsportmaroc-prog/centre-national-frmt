@@ -6,7 +6,15 @@ import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { rangesOverlap, seanceRange } from "./creneau";
 import { V3_HEURES, v3CreneauAffiche, v3HeureAffiche, v3HeureInput, v3NomCourt, v3WeekDates } from "./format";
-import { V3_COURTS_TENNIS_IDS, V3_KINE_COL_ID, V3_LIEUX_VISIBLES, v3AxeEstKine, v3NomLieu } from "./lieux";
+import {
+  V3_COURTS_TENNIS_IDS,
+  V3_KINE_COL_ID,
+  V3_KINE_NOM,
+  V3_LIEUX_VISIBLES,
+  v3AxeEstKine,
+  v3EstKinePersonne,
+  v3NomLieu,
+} from "./lieux";
 import { v3LogError } from "./log";
 import { v3HeuresOccupees } from "./terrains-ui";
 
@@ -452,7 +460,7 @@ async function loadSeancesKineJour(dateIso: string): Promise<V3SeanceKineJour[]>
           duree_minutes: Number(row.duree_minutes ?? 60),
           couleur,
           joueursLabel: (joueursBySeance.get(row.id as string) ?? []).join(", ") || null,
-          coachNom: row.coach_id ? coachById.get(row.coach_id as string) || null : null,
+          coachNom: v3KineIntervenant(row.coach_id ? coachById.get(row.coach_id as string) || null : null),
         };
       })
       .sort((a, b) => a.heure_debut.localeCompare(b.heure_debut));
@@ -874,6 +882,7 @@ async function loadBlocsOccupationJour(dateIso: string, terrains: V3Terrain[]): 
           id: `${row.id}:kine`,
           terrainId: V3_KINE_COL_ID,
           couleur: axe && v3AxeEstKine(axe.cle, axe.nom) ? axe.couleur : axe2?.couleur ?? base.couleur,
+          coachNom: v3KineIntervenant(base.coachNom),
           lieu: (row.lieu as string) || "Kiné",
         });
       }
@@ -937,4 +946,12 @@ export async function loadOccupationSemaine(dateIso: string): Promise<V3Occupati
     }
   }
   return { days, terrains, cells };
+}
+
+/** Colonne Kiné : le kiné du Centre est toujours affiché, avec le coach de la séance s'il est différent. */
+function v3KineIntervenant(coachNom: string | null): string {
+  if (!coachNom) return `${V3_KINE_NOM} (kiné)`;
+  const [prenom, ...rest] = coachNom.split(" ");
+  if (v3EstKinePersonne(prenom, rest.join(" "))) return `${coachNom} (kiné)`;
+  return `${V3_KINE_NOM} (kiné) · coach ${coachNom}`;
 }

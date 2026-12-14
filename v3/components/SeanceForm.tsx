@@ -21,6 +21,7 @@ import {
   v3AxeEstPhysique,
   v3AxeEstTennis,
   v3EstCourtTennis,
+  v3EstKinePersonne,
   v3EstLieuPhysique,
 } from "@/v3/lib/lieux";
 import type { V3AxeRow, V3GroupeRecent, V3Personne, V3SeanceView } from "@/v3/lib/programme-types";
@@ -197,6 +198,18 @@ export function SeanceForm({
   useEffect(() => {
     setCoachsListe(coachs);
   }, [coachs]);
+
+  const kineCoach = useMemo(
+    () => coachsListe.find((c) => v3EstKinePersonne(c.prenom, c.nom)) ?? null,
+    [coachsListe]
+  );
+  const kinePrincipal = v3AxeEstKine(axe?.cle, axe?.nom);
+
+  // Axe Kiné & soins : le kiné du Centre est affecté automatiquement.
+  useEffect(() => {
+    if (initial || !kinePrincipal || !kineCoach) return;
+    setCoachId(kineCoach.id);
+  }, [initial, kinePrincipal, kineCoach]);
 
   useEffect(() => {
     if (defaultsApplied || initial) return;
@@ -750,7 +763,7 @@ export function SeanceForm({
         ) : null}
 
         <div className="v3-list-head">
-          <p className="v3-label mb-0">Coach</p>
+          <p className="v3-label mb-0">{kinePrincipal ? "Kiné / intervenant" : "Coach"}</p>
           {canAddPersonnes ? (
             <button
               type="button"
@@ -766,9 +779,13 @@ export function SeanceForm({
           {coachsListe.map((c) => (
             <option key={c.id} value={c.id}>
               {v3NomComplet(c.prenom, c.nom)}
+              {v3EstKinePersonne(c.prenom, c.nom) ? " (kiné)" : ""}
             </option>
           ))}
         </select>
+        {kine && !kinePrincipal && kineCoach ? (
+          <p className="v3-lead mb-0">Soins assurés par {v3NomComplet(kineCoach.prenom, kineCoach.nom)} (kiné) — visible dans Terrains &amp; Infra.</p>
+        ) : null}
         {canAddPersonnes && ajoutCoachOpen ? (
           <div className="v3-mini-form">
             <input
