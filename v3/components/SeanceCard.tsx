@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { v3CreneauAffiche, v3NomCourt } from "@/v3/lib/format";
+import { v3CreneauAffiche } from "@/v3/lib/format";
 import type { V3SeanceView } from "@/v3/lib/programme-types";
 
 type Props = {
@@ -13,11 +13,20 @@ type Props = {
   onMenu?: () => void;
 };
 
+/** « Reda EL AOUNI » : prénom en casse normale, nom en majuscules. */
+function nomComplet(prenom: string, nom: string): string {
+  const p = prenom
+    .trim()
+    .toLowerCase()
+    .replace(/(^|[\s-])(\p{L})/gu, (_m, sep: string, c: string) => sep + c.toUpperCase());
+  return `${p} ${nom.trim().toUpperCase()}`.trim() || "—";
+}
+
 export function SeanceCard({ s, canEdit, compact, suivi, onOpen, onMenu }: Props) {
   const pressTimer = useRef<number | null>(null);
   const longPressed = useRef(false);
 
-  const joueurs = s.joueurs.map((j) => v3NomCourt(j.prenom, j.nom)).join(", ") || "—";
+  const joueurs = s.joueurs.map((j) => nomComplet(j.prenom, j.nom)).join(", ") || "—";
   const axe = s.axe2Emoji ? `${s.axeEmoji}+${s.axe2Emoji}` : s.axeEmoji;
   const lieu =
     s.terrainNom && s.lieu && s.lieu !== s.terrainNom

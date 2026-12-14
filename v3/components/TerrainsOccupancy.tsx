@@ -217,7 +217,29 @@ export function TerrainsOccupancy({
                 <tr>
                   <th>Lieu</th>
                   {semaine.days.map((day) => (
-                    <th key={day}>{v3JourChip(day)}</th>
+                    <th key={day}>
+                      <button
+                        type="button"
+                        className="v3-heat-day"
+                        style={{
+                          background: "none",
+                          border: 0,
+                          padding: "6px 4px",
+                          font: "inherit",
+                          fontWeight: 700,
+                          color: day === today ? "var(--frmt-green, #006233)" : "inherit",
+                          textDecoration: "underline",
+                          textUnderlineOffset: 3,
+                          cursor: "pointer",
+                        }}
+                        onClick={() => {
+                          setVue("jour");
+                          go(day);
+                        }}
+                      >
+                        {v3JourChip(day)}
+                      </button>
+                    </th>
                   ))}
                   <th>Total semaine</th>
                 </tr>
