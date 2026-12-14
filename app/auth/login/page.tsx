@@ -43,6 +43,11 @@ export default async function LoginPage() {
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: MOBILE_LOGIN_CSS }} />
+      <script
+        dangerouslySetInnerHTML={{
+          __html: 'document.cookie="v3_after_login=1; path=/; max-age=300; samesite=lax";',
+        }}
+      />
       <LoginScreen configured={configured} projectRef={projectRef} />
     </>
   );
