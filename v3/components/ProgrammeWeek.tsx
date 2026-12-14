@@ -36,6 +36,7 @@ import { LectureSuivi } from "./LectureSuivi";
 import { ProgrammeDayStrip } from "./ProgrammeDayStrip";
 import { ProgrammeSkeleton } from "./ProgrammeSkeleton";
 import { ProgrammeToast } from "./ProgrammeToast";
+import { ProgrammeWhatsApp } from "./ProgrammeWhatsApp";
 import { SeanceCard } from "./SeanceCard";
 import { SeanceForm, type V3SeanceDraft, type V3SeanceSaved } from "./SeanceForm";
 import { V3Empty } from "./V3Empty";
@@ -504,6 +505,7 @@ export function ProgrammeWeek({
           <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={() => void openCopyWeek()}>
             Copier la semaine précédente
           </button>
+          <ProgrammeWhatsApp jour={selectedDay} semaine={days} seances={loadState.seances} />
         </div>
       ) : null}
 
