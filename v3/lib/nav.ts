@@ -23,7 +23,7 @@ export function v3NavForRole(role: V3Role): V3NavItem[] {
     return [PROGRAMME, TERRAINS, AUJOURDHUI];
   }
   if (role === "consultation") {
-    return [PROGRAMME, TERRAINS];
+    return [PROGRAMME, TERRAINS, HEBERGEMENT];
   }
   if (role === "traiteur") {
     return [SCAN, RESTAURATION];

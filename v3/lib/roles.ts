@@ -30,7 +30,7 @@ export function v3CanEditProgramme(role: V3Role): boolean {
 }
 
 export function v3CanSeeHebergement(role: V3Role): boolean {
-  return role === "admin";
+  return role === "admin" || role === "consultation";
 }
 
 export function v3CanSeeRestauration(role: V3Role): boolean {
