@@ -45,6 +45,11 @@ export function v3CanSeeProgramme(role: V3Role): boolean {
   return role === "admin" || role === "coach" || role === "consultation";
 }
 
+/** Performance : tous sauf traiteur (le joueur ne voit que ses propres données — RLS). */
+export function v3CanSeePerformance(role: V3Role): boolean {
+  return role !== "traiteur";
+}
+
 export function v3IsConsultation(role: V3Role): boolean {
   return role === "consultation";
 }
