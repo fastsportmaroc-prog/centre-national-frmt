@@ -123,6 +123,8 @@ export function TerrainsOccupancy({
       lieu: null,
       coachId: null,
       coachNom: null,
+      coach2Id: null,
+      coach2Nom: null,
       note: null,
       modifiee: false,
       annulee: false,

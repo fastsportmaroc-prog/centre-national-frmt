@@ -27,6 +27,8 @@ export type V3SeanceView = {
   lieu: string | null;
   coachId: string | null;
   coachNom: string | null;
+  coach2Id: string | null;
+  coach2Nom: string | null;
   note: string | null;
   modifiee: boolean;
   annulee: boolean;

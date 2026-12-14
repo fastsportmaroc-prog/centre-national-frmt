@@ -57,6 +57,8 @@ export type V3SeanceInput = {
   axe2Id: string | null;
   joueurIds: string[];
   coachId: string | null;
+  /** 2ᵉ coach (optionnel). Non fourni = inchangé. */
+  coach2Id?: string | null;
   terrainId: string | null;
   lieu: string | null;
   note: string | null;
@@ -393,6 +395,9 @@ export async function saveSeanceAction(input: V3SeanceInput): Promise<V3ActionRe
           ? v3NomLieu(input.terrainId)
           : input.lieu?.trim() || (kine ? V3_LIEU_SOINS : null),
       coach_id: input.coachId || null,
+      ...(input.coach2Id !== undefined
+        ? { coach2_id: input.coach2Id && input.coach2Id !== input.coachId ? input.coach2Id : null }
+        : {}),
       note: input.note?.trim() || null,
       updated_at: new Date().toISOString(),
     };
@@ -549,7 +554,7 @@ async function copySeancesToDate(params: {
   const { data: rows, error } = await supabase
     .from("app_seances")
     .select(
-      "id, heure_debut, duree_minutes, axe_id, axe2_id, terrain_id, lieu, coach_id, note"
+      "id, heure_debut, duree_minutes, axe_id, axe2_id, terrain_id, lieu, coach_id, coach2_id, note"
     )
     .eq("date_seance", params.sourceDate)
     .eq("annulee", false);
@@ -571,6 +576,7 @@ async function copySeancesToDate(params: {
         terrain_id: row.terrain_id,
         lieu: row.lieu,
         coach_id: row.coach_id,
+        coach2_id: row.coach2_id,
         note: row.note,
         modifiee: false,
         annulee: false,

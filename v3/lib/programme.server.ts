@@ -110,7 +110,7 @@ async function loadSeancesBetween(params: {
   let query = supabase
     .from("app_seances")
     .select(
-      "id, programme_id, date_seance, heure_debut, duree_minutes, axe_id, axe2_id, terrain_id, lieu, coach_id, note, modifiee, annulee"
+      "id, programme_id, date_seance, heure_debut, duree_minutes, axe_id, axe2_id, terrain_id, lieu, coach_id, coach2_id, note, modifiee, annulee"
     )
     .gte("date_seance", params.dateDebut)
     .lte("date_seance", params.dateFin)
@@ -211,7 +211,13 @@ async function loadSeancesBetween(params: {
         : null,
       lieu: (row.lieu as string) ?? null,
       coachId: (row.coach_id as string) ?? null,
-      coachNom: row.coach_id ? coachNom.get(row.coach_id as string) ?? null : null,
+      coachNom:
+        [row.coach_id, row.coach2_id]
+          .map((id) => (id ? coachNom.get(id as string) ?? null : null))
+          .filter((n): n is string => Boolean(n))
+          .join(" + ") || null,
+      coach2Id: (row.coach2_id as string) ?? null,
+      coach2Nom: row.coach2_id ? coachNom.get(row.coach2_id as string) ?? null : null,
       note: (row.note as string) ?? null,
       modifiee: Boolean(row.modifiee),
       annulee: Boolean(row.annulee),

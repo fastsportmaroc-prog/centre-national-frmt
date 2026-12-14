@@ -60,6 +60,7 @@ export function SeanceCard({ s, canEdit, compact, suivi, onOpen, onMenu }: Props
         </p>
         <p className="v3-seance-players">{joueurs}</p>
         {lieu ? <p className="v3-seance-meta">{lieu}</p> : null}
+        {s.coachNom ? <p className="v3-seance-meta">👤 {s.coachNom}</p> : null}
       </div>
     </>
   );

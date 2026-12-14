@@ -315,7 +315,7 @@ export async function loadSeancesLieuJour(
   for (const supabase of clients) {
     const { data, error } = await supabase
       .from("app_seances")
-      .select("id, terrain_id, heure_debut, duree_minutes, annulee, note, axe_id, coach_id")
+      .select("id, terrain_id, heure_debut, duree_minutes, annulee, note, axe_id, coach_id, coach2_id")
       .eq("date_seance", dateIso)
       .eq("annulee", false)
       .not("terrain_id", "is", null);
@@ -370,7 +370,7 @@ export async function loadSeancesLieuJour(
       coach_id: (row.coach_id as string) ?? null,
       couleur: row.axe_id ? couleurByAxe.get(row.axe_id as string) ?? null : null,
       joueursLabel: (joueursBySeance.get(row.id as string) ?? []).join(", ") || null,
-      coachNom: row.coach_id ? coachById.get(row.coach_id as string) || null : null,
+      coachNom: v3CoachsNoms(coachById, row.coach_id, row.coach2_id),
     }));
   }
 
@@ -406,7 +406,7 @@ async function loadSeancesKineJour(dateIso: string): Promise<V3SeanceKineJour[]>
 
     const { data, error } = await supabase
       .from("app_seances")
-      .select("id, heure_debut, duree_minutes, annulee, axe_id, axe2_id, coach_id")
+      .select("id, heure_debut, duree_minutes, annulee, axe_id, axe2_id, coach_id, coach2_id")
       .eq("date_seance", dateIso)
       .eq("annulee", false);
     if (error) {
@@ -460,7 +460,7 @@ async function loadSeancesKineJour(dateIso: string): Promise<V3SeanceKineJour[]>
           duree_minutes: Number(row.duree_minutes ?? 60),
           couleur,
           joueursLabel: (joueursBySeance.get(row.id as string) ?? []).join(", ") || null,
-          coachNom: v3KineIntervenant(row.coach_id ? coachById.get(row.coach_id as string) || null : null),
+          coachNom: v3KineIntervenant(v3CoachsNoms(coachById, row.coach_id, row.coach2_id)),
         };
       })
       .sort((a, b) => a.heure_debut.localeCompare(b.heure_debut));
@@ -762,7 +762,7 @@ async function loadBlocsOccupationJour(dateIso: string, terrains: V3Terrain[]): 
     const { data, error } = await supabase
       .from("app_seances")
       .select(
-        "id, programme_id, heure_debut, duree_minutes, axe_id, axe2_id, terrain_id, lieu, coach_id, note, modifiee, annulee"
+        "id, programme_id, heure_debut, duree_minutes, axe_id, axe2_id, terrain_id, lieu, coach_id, coach2_id, note, modifiee, annulee"
       )
       .eq("date_seance", dateIso)
       .eq("annulee", false);
@@ -852,7 +852,7 @@ async function loadBlocsOccupationJour(dateIso: string, terrains: V3Terrain[]): 
         couleur: axe?.couleur ?? axe2?.couleur ?? null,
         joueursCourts,
         joueursComplets,
-        coachNom: row.coach_id ? coachById.get(row.coach_id as string) || null : null,
+        coachNom: v3CoachsNoms(coachById, row.coach_id, row.coach2_id),
         axeLabel: axeLabel || null,
         axes: axesChips,
         horaire: v3CreneauAffiche(heureDebut, dureeMinutes, "–"),
@@ -946,6 +946,14 @@ export async function loadOccupationSemaine(dateIso: string): Promise<V3Occupati
     }
   }
   return { days, terrains, cells };
+}
+
+/** Noms du ou des coachs d'une séance (« A + B »). */
+function v3CoachsNoms(coachById: Map<string, string>, ...ids: unknown[]): string | null {
+  const noms = ids
+    .map((id) => (id ? coachById.get(id as string) || null : null))
+    .filter((n): n is string => Boolean(n));
+  return noms.length ? [...new Set(noms)].join(" + ") : null;
 }
 
 /** Colonne Kiné : le kiné du Centre est toujours affiché, avec le coach de la séance s'il est différent. */

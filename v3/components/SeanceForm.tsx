@@ -40,6 +40,7 @@ export type V3SeanceDraft = {
   axe2Id: string;
   joueurIds: string[];
   coachId: string;
+  coach2Id?: string;
   terrainId: string;
   lieuPhysiqueId: string;
   lieu: string;
@@ -109,6 +110,7 @@ export function SeanceForm({
     draft?.joueurIds ?? initial?.joueurs.map((j) => j.id) ?? []
   );
   const [coachId, setCoachId] = useState(draft?.coachId ?? initial?.coachId ?? lastCoachId ?? "");
+  const [coach2Id, setCoach2Id] = useState(draft?.coach2Id ?? initial?.coach2Id ?? "");
   const [terrainId, setTerrainId] = useState(draft?.terrainId ?? initial?.terrainId ?? "");
   const [lieuPhysiqueId, setLieuPhysiqueId] = useState(
     draft?.lieuPhysiqueId ??
@@ -168,6 +170,7 @@ export function SeanceForm({
       axe2Id,
       joueurIds,
       coachId,
+      coach2Id,
       terrainId,
       lieuPhysiqueId,
       lieu,
@@ -395,6 +398,7 @@ export function SeanceForm({
       axe2Id: axe2Id || null,
       joueurIds,
       coachId: coachId || null,
+      coach2Id: coach2Id && coach2Id !== coachId ? coach2Id : null,
       terrainId: tennis ? terrainId || null : physique && !autreActivite ? lieuPhysiqueId || null : null,
       lieu: tennis
         ? physique
@@ -782,6 +786,18 @@ export function SeanceForm({
               {v3EstKinePersonne(c.prenom, c.nom) ? " (kiné)" : ""}
             </option>
           ))}
+        </select>
+        <p className="v3-label mb-0">2ᵉ coach (optionnel)</p>
+        <select className="v3-input" value={coach2Id} onChange={(e) => setCoach2Id(e.target.value)}>
+          <option value="">—</option>
+          {coachsListe
+            .filter((c) => c.id !== coachId)
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {v3NomComplet(c.prenom, c.nom)}
+                {v3EstKinePersonne(c.prenom, c.nom) ? " (kiné)" : ""}
+              </option>
+            ))}
         </select>
         {kine && !kinePrincipal && kineCoach ? (
           <p className="v3-lead mb-0">Soins assurés par {v3NomComplet(kineCoach.prenom, kineCoach.nom)} (kiné) — visible dans Terrains &amp; Infra.</p>
