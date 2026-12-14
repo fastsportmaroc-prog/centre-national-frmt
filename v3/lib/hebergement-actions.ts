@@ -113,6 +113,8 @@ export type V3HebFactureInput = {
   sejourIds: string[];
   /** Chemin du PDF déjà envoyé dans le bucket fosagri-factures (upload côté navigateur). */
   pdfPath: string | null;
+  periodeDebut?: string;
+  periodeFin?: string;
 };
 
 export async function saveFactureAction(input: V3HebFactureInput): Promise<V3HebResult & { id?: string }> {
@@ -122,7 +124,7 @@ export async function saveFactureAction(input: V3HebFactureInput): Promise<V3Heb
   const numero = input.numero.trim();
   if (!numero) return { ok: false, error: "Numéro de facture obligatoire." };
   if (!Number.isFinite(input.montant) || input.montant < 0) return { ok: false, error: "Montant invalide." };
-  if (!["reglee", "a_regler", "non_renseigne"].includes(input.statut)) {
+  if (!["reglee", "partielle", "a_regler", "non_renseigne"].includes(input.statut)) {
     return { ok: false, error: "Statut invalide." };
   }
 
@@ -133,8 +135,11 @@ export async function saveFactureAction(input: V3HebFactureInput): Promise<V3Heb
     montant: input.montant,
     statut: input.statut,
     notes: input.notes.trim() || null,
+    periode_debut: input.periodeDebut && isoOk(input.periodeDebut) ? input.periodeDebut : null,
+    periode_fin: input.periodeFin && isoOk(input.periodeFin) ? input.periodeFin : null,
     updated_at: new Date().toISOString(),
   };
+  if (!input.id) row.montant_regle = input.statut === "reglee" ? input.montant : 0;
   if (input.pdfPath) row.pdf_path = input.pdfPath;
 
   const res = input.id
@@ -172,10 +177,58 @@ export async function factureStatutAction(id: string, statut: V3HebStatutFacture
   return { ok: true, error: null };
 }
 
-/** URL signée (10 min) pour consulter le PDF — admin et consultation. */
+export type V3HebReglementInput = {
+  id: string;
+  montantRegle: number;
+  dateReglement: string;
+  justificatifPath: string | null;
+};
+
+/** Règlement d'une facture FOS Agri (gestion interne FRMT). Le statut est déduit du montant réglé. */
+export async function reglementFactureAction(input: V3HebReglementInput): Promise<V3HebResult> {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+  if (!Number.isFinite(input.montantRegle) || input.montantRegle < 0) return { ok: false, error: "Montant réglé invalide." };
+  const supabase = await getSupabaseServerDataClient();
+  const cur = await supabase.from("app_heb_factures").select("montant").eq("id", input.id).maybeSingle();
+  if (cur.error || !cur.data) return { ok: false, error: "Facture introuvable." };
+  const montant = Number((cur.data as { montant: number | string }).montant ?? 0);
+  const statut: V3HebStatutFacture =
+    input.montantRegle <= 0 ? "a_regler" : input.montantRegle + 0.009 >= montant ? "reglee" : "partielle";
+  const row: Record<string, unknown> = {
+    montant_regle: input.montantRegle,
+    date_reglement: isoOk(input.dateReglement) ? input.dateReglement : null,
+    statut,
+    updated_at: new Date().toISOString(),
+  };
+  if (input.justificatifPath) row.justificatif_path = input.justificatifPath;
+  const res = await supabase.from("app_heb_factures").update(row).eq("id", input.id);
+  if (res.error) {
+    v3LogError("app_heb_factures reglement", res.error);
+    return { ok: false, error: "Enregistrement du règlement impossible." };
+  }
+  revalidatePath("/v3/hebergement");
+  return { ok: true, error: null };
+}
+
+/** URL signée (10 min) du justificatif de paiement — gestion interne (admin). */
+export async function justificatifUrlAction(id: string): Promise<V3HebResult> {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+  const supabase = await getSupabaseServerDataClient();
+  const res = await supabase.from("app_heb_factures").select("justificatif_path").eq("id", id).maybeSingle();
+  const path = (res.data as { justificatif_path: string | null } | null)?.justificatif_path;
+  if (res.error || !path) return { ok: false, error: "Aucun justificatif pour cette facture." };
+  const storageClient = createSupabaseAdminClient() ?? supabase;
+  const signed = await storageClient.storage.from(BUCKET).createSignedUrl(path, 600);
+  if (signed.error || !signed.data) return { ok: false, error: "Justificatif introuvable." };
+  return { ok: true, error: null, url: signed.data.signedUrl };
+}
+
+/** URL signée (10 min) pour consulter le PDF de la facture — gestion interne (admin). */
 export async function facturePdfUrlAction(id: string): Promise<V3HebResult> {
-  const role = await v3GetRole();
-  if (role !== "admin" && role !== "consultation") return { ok: false, error: "Accès refusé." };
+  const denied = await requireAdmin();
+  if (denied) return denied;
   const supabase = await getSupabaseServerDataClient();
   const res = await supabase.from("app_heb_factures").select("pdf_path").eq("id", id).maybeSingle();
   const path = (res.data as { pdf_path: string | null } | null)?.pdf_path;

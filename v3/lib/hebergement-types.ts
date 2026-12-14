@@ -2,10 +2,11 @@
 
 export const V3_HEB_PRIX_NUIT = 500;
 
-export type V3HebStatutFacture = "reglee" | "a_regler" | "non_renseigne";
+export type V3HebStatutFacture = "reglee" | "partielle" | "a_regler" | "non_renseigne";
 
 export const V3_HEB_STATUT_LABELS: Record<V3HebStatutFacture, string> = {
   reglee: "Réglée",
+  partielle: "Partiellement réglée",
   a_regler: "À régler",
   non_renseigne: "Non renseigné",
 };
@@ -18,6 +19,11 @@ export type V3HebFacture = {
   statut: V3HebStatutFacture;
   hasPdf: boolean;
   notes: string | null;
+  periodeDebut: string | null;
+  periodeFin: string | null;
+  montantRegle: number;
+  dateReglement: string | null;
+  hasJustificatif: boolean;
 };
 
 export type V3HebSejour = {
@@ -143,14 +149,15 @@ export function v3HebSituation(
     if (s.beneficiaireType === "joueur") joueurs += s.montant;
     else staff += s.montant;
   }
-  const reglees = new Set(factures.filter((f) => f.statut === "reglee").map((f) => f.id));
+  // Montant réglé = règlements enregistrés sur les factures (onglet Factures, gestion interne FRMT).
+  const ratio = new Map(
+    factures.map((f) => [f.id, f.montant > 0 ? Math.min(1, f.montantRegle / f.montant) : f.montantRegle > 0 ? 1 : 0]),
+  );
   let facturesReglees: number;
   if (global) {
-    facturesReglees = factures.filter((f) => f.statut === "reglee").reduce((a, f) => a + f.montant, 0);
+    facturesReglees = factures.reduce((a, f) => a + f.montantRegle, 0);
   } else {
-    facturesReglees = sejours
-      .filter((s) => s.factureId && reglees.has(s.factureId))
-      .reduce((a, s) => a + s.montant, 0);
+    facturesReglees = sejours.reduce((a, s) => a + (s.factureId ? s.montant * (ratio.get(s.factureId) ?? 0) : 0), 0);
   }
   return {
     totalDepenses: total,
@@ -192,9 +199,9 @@ export type V3HebLignePersonne = {
   photoUrl: string | null;
   nuitees: number;
   nuiteesPeriode: number;
+  sejoursPeriode: number;
   montantPeriode: number;
   cumul: number;
-  aRegler: number;
   sejours: V3HebSejour[];
 };
 
@@ -203,7 +210,7 @@ export function v3HebParPersonne(
   tous: V3HebSejour[],
   filtres: V3HebSejour[],
   type: "joueur" | "staff",
-  facturesReglees: Set<string> = new Set(),
+  _facturesReglees: Set<string> = new Set(),
   periodeActive = false,
 ): V3HebLignePersonne[] {
   const map = new Map<string, V3HebLignePersonne>();
@@ -218,14 +225,13 @@ export function v3HebParPersonne(
         photoUrl: s.photoUrl,
         nuitees: 0,
         nuiteesPeriode: 0,
+        sejoursPeriode: 0,
         montantPeriode: 0,
         cumul: 0,
-        aRegler: 0,
         sejours: [],
       } as V3HebLignePersonne);
     row.nuitees += s.nbNuitees;
     row.cumul += s.montant;
-    if (!s.factureId || !facturesReglees.has(s.factureId)) row.aRegler += s.montant;
     row.sejours.push(s);
     map.set(s.personneKey, row);
   }
@@ -234,6 +240,7 @@ export function v3HebParPersonne(
     const periode = row.sejours.filter((s) => ids.has(s.id));
     row.montantPeriode = periode.reduce((a, s) => a + s.montant, 0);
     row.nuiteesPeriode = periode.reduce((a, s) => a + s.nbNuitees, 0);
+    row.sejoursPeriode = periode.length;
     row.sejours.sort((a, b) => b.dateArrivee.localeCompare(a.dateArrivee));
   }
   const rows = [...map.values()];

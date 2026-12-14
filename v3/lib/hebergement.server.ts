@@ -41,6 +41,11 @@ type FactureRow = {
   statut: V3HebStatutFacture;
   pdf_path: string | null;
   notes: string | null;
+  periode_debut: string | null;
+  periode_fin: string | null;
+  montant_regle: number | string | null;
+  date_reglement: string | null;
+  justificatif_path: string | null;
 };
 
 function nomPersonne(p: PersonneJoin): string | null {
@@ -68,7 +73,7 @@ export async function loadHebergement(): Promise<V3HebLoad> {
       .order("date_arrivee", { ascending: false }),
     supabase
       .from("app_heb_factures")
-      .select("id, numero, date_facture, montant, statut, pdf_path, notes")
+      .select("id, numero, date_facture, montant, statut, pdf_path, notes, periode_debut, periode_fin, montant_regle, date_reglement, justificatif_path")
       .order("date_facture", { ascending: false, nullsFirst: false }),
     loadCatalogueJoueurs(),
     loadCatalogueCoachs(),
@@ -115,6 +120,11 @@ export async function loadHebergement(): Promise<V3HebLoad> {
     statut: f.statut,
     hasPdf: Boolean(f.pdf_path),
     notes: f.notes,
+    periodeDebut: f.periode_debut,
+    periodeFin: f.periode_fin,
+    montantRegle: Number(f.montant_regle ?? 0),
+    dateReglement: f.date_reglement,
+    hasJustificatif: Boolean(f.justificatif_path),
   }));
 
   const personnes: V3HebPersonneOption[] = [

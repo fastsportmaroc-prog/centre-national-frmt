@@ -16,7 +16,8 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import {
   deleteSejourAction,
   facturePdfUrlAction,
-  factureStatutAction,
+  justificatifUrlAction,
+  reglementFactureAction,
   saveFactureAction,
   saveSejourAction,
 } from "@/v3/lib/hebergement-actions";
@@ -79,6 +80,8 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
   const [ouvert, setOuvert] = useState<string | null>(null);
   const [sejourEdit, setSejourEdit] = useState<V3HebSejour | "new" | null>(null);
   const [factureOpen, setFactureOpen] = useState(false);
+  const [reglement, setReglement] = useState<V3HebFacture | null>(null);
+  const onglets = canEdit ? ONGLETS : ONGLETS.filter((o) => o.id !== "factures");
   const [toast, setToast] = useState<string | null>(null);
 
   const annees = useMemo(
@@ -131,10 +134,10 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
     else setToast(res.error ?? "PDF indisponible.");
   }
 
-  async function changerStatut(id: string, statut: V3HebStatutFacture) {
-    const res = await factureStatutAction(id, statut);
-    if (res.ok) refresh("Statut mis à jour ✓");
-    else setToast(res.error);
+  async function ouvrirJustificatif(id: string) {
+    const res = await justificatifUrlAction(id);
+    if (res.ok && res.url) window.open(res.url, "_blank", "noopener");
+    else setToast(res.error ?? "Justificatif indisponible.");
   }
 
   async function supprimerSejour(s: V3HebSejour) {
@@ -162,8 +165,12 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
       { k: "Nuitées", v: situation.nuitees },
       { k: "Dépenses joueurs (DH)", v: situation.joueurs },
       { k: "Dépenses staff (DH)", v: situation.staff },
-      { k: "Factures réglées (DH)", v: situation.facturesReglees },
-      { k: "Reste à régler (DH)", v: situation.resteARegler },
+      ...(canEdit
+        ? [
+            { k: "Factures réglées (DH)", v: situation.facturesReglees },
+            { k: "Reste à régler (DH)", v: situation.resteARegler },
+          ]
+        : []),
     ]);
     head(sit);
     const men = wb.addWorksheet("Mensuel");
@@ -184,10 +191,10 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
       ws.columns = [
         { header: "Nom", key: "nom", width: 28 },
         { header: "Nuitées", key: "nuitees", width: 10 },
-        { header: "Période (DH)", key: "montantPeriode", width: 14 },
-        { header: "Cumul (DH)", key: "cumul", width: 14 },
+        { header: "Séjours", key: "sejours", width: 10 },
+        { header: "Montant cumulé (DH)", key: "cumul", width: 18 },
       ];
-      ws.addRows(rows.map((r) => ({ nom: r.nom, nuitees: r.nuitees, montantPeriode: r.montantPeriode, cumul: r.cumul })));
+      ws.addRows(rows.map((r) => ({ nom: r.nom, nuitees: r.nuitees, sejours: r.sejours.length, cumul: r.cumul })));
       head(ws);
     }
     const sej = wb.addWorksheet("Séjours");
@@ -199,7 +206,7 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
       { header: "Chambre", key: "c", width: 13 },
       { header: "Nuitées", key: "n", width: 9 },
       { header: "Montant (DH)", key: "m", width: 13 },
-      { header: "Facture", key: "f", width: 14 },
+      ...(canEdit ? [{ header: "Facture", key: "f", width: 14 }] : []),
     ];
     sej.addRows(
       filtres_.map((s) => ({
@@ -214,22 +221,30 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
       })),
     );
     head(sej);
-    const fac = wb.addWorksheet("Factures");
-    fac.columns = [
-      { header: "N°", key: "numero", width: 16 },
-      { header: "Date", key: "date", width: 12 },
-      { header: "Montant (DH)", key: "montant", width: 14 },
-      { header: "Statut", key: "statut", width: 14 },
-    ];
-    fac.addRows(
-      load.factures.map((f) => ({
-        numero: f.numero,
-        date: v3DateFr(f.dateFacture),
-        montant: f.montant,
-        statut: V3_HEB_STATUT_LABELS[f.statut],
-      })),
-    );
-    head(fac);
+    if (canEdit) {
+      const fac = wb.addWorksheet("Factures");
+      fac.columns = [
+        { header: "Référence", key: "numero", width: 22 },
+        { header: "Période", key: "periode", width: 24 },
+        { header: "Montant (DH)", key: "montant", width: 14 },
+        { header: "Statut", key: "statut", width: 20 },
+        { header: "Réglé (DH)", key: "regle", width: 14 },
+        { header: "Reste (DH)", key: "reste", width: 14 },
+        { header: "Date règlement", key: "date", width: 14 },
+      ];
+      fac.addRows(
+        load.factures.map((f) => ({
+          numero: f.numero,
+          periode: f.periodeDebut ? `${v3DateFr(f.periodeDebut)} → ${v3DateFr(f.periodeFin)}` : "",
+          montant: f.montant,
+          statut: V3_HEB_STATUT_LABELS[f.statut],
+          regle: f.montantRegle,
+          reste: Math.max(0, f.montant - f.montantRegle),
+          date: v3DateFr(f.dateReglement),
+        })),
+      );
+      head(fac);
+    }
     const buf = await wb.xlsx.writeBuffer();
     telecharger(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "hebergement-fos-agri.xlsx");
   }
@@ -252,8 +267,12 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
         ["Nuitées", String(situation.nuitees)],
         ["Dépenses joueurs", v3Dh(situation.joueurs)],
         ["Dépenses staff", v3Dh(situation.staff)],
-        ["Factures réglées", v3Dh(situation.facturesReglees)],
-        ["Reste à régler", v3Dh(situation.resteARegler)],
+        ...(canEdit
+          ? [
+              ["Factures réglées", v3Dh(situation.facturesReglees)],
+              ["Reste à régler", v3Dh(situation.resteARegler)],
+            ]
+          : []),
       ],
       headStyles: { fillColor: [0, 98, 51] },
       styles: { fontSize: 9 },
@@ -265,11 +284,11 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
       styles: { fontSize: 9 },
     });
     autoTable(doc, {
-      head: [["Joueur / Staff", "Nuitées", "Période", "Cumul"]],
+      head: [["Joueur / Staff", "Nuitées", "Séjours", "Montant cumulé"]],
       body: [...joueurs, ...staff].map((r) => [
         `${r.nom}${r.type === "staff" ? " (staff)" : ""}`,
         String(r.nuitees),
-        v3Dh(r.montantPeriode),
+        String(r.sejours.length),
         v3Dh(r.cumul),
       ]),
       headStyles: { fillColor: [0, 98, 51] },
@@ -326,14 +345,18 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
           <span>Staff</span>
           <strong>{v3Dh(situation.staff)}</strong>
         </div>
-        <div className="heb-kpi heb-kpi-ok">
-          <span>Factures réglées</span>
-          <strong>{v3Dh(situation.facturesReglees)}</strong>
-        </div>
-        <div className="heb-kpi heb-kpi-due">
-          <span>Reste à régler</span>
-          <strong>{v3Dh(situation.resteARegler)}</strong>
-        </div>
+        {canEdit ? (
+          <>
+            <div className="heb-kpi heb-kpi-ok">
+              <span>Factures réglées</span>
+              <strong>{v3Dh(situation.facturesReglees)}</strong>
+            </div>
+            <div className="heb-kpi heb-kpi-due">
+              <span>Reste à régler</span>
+              <strong>{v3Dh(situation.resteARegler)}</strong>
+            </div>
+          </>
+        ) : null}
       </div>
 
       <div className="heb-filtres">
@@ -400,7 +423,7 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
       </div>
 
       <nav className="heb-tabs" aria-label="Sections hébergement">
-        {ONGLETS.map((o) => (
+        {onglets.map((o) => (
           <button key={o.id} type="button" data-active={onglet === o.id ? "true" : "false"} onClick={() => setOnglet(o.id)}>
             {o.label}
           </button>
@@ -480,20 +503,14 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
                 <span className="heb-personne-nom">
                   <strong>{p.nom}</strong>
                   <small>
-                    {periodeActive ? p.nuiteesPeriode : p.nuitees} nuitées · {p.sejours.length} séjour
-                    {p.sejours.length > 1 ? "s" : ""}
+                    {periodeActive ? p.nuiteesPeriode : p.nuitees} nuitées ·{" "}
+                    {periodeActive ? p.sejoursPeriode : p.sejours.length} séjour
+                    {(periodeActive ? p.sejoursPeriode : p.sejours.length) > 1 ? "s" : ""}
                   </small>
                 </span>
                 <span className="heb-personne-chiffres">
-                  <small>{periodeActive ? libellePeriode : "Cumul"}</small>
+                  <small>{periodeActive ? libellePeriode : "Montant cumulé"}</small>
                   <strong className="heb-green">{v3Dh(periodeActive ? p.montantPeriode : p.cumul)}</strong>
-                  {periodeActive ? (
-                    <small>Cumul {v3Dh(p.cumul)}</small>
-                  ) : p.aRegler > 0 ? (
-                    <small className="heb-a-regler">À régler {v3Dh(p.aRegler)}</small>
-                  ) : (
-                    <small className="heb-regle">✓ Tout réglé</small>
-                  )}
                 </span>
               </button>
               {ouvert === p.key ? (
@@ -507,9 +524,6 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
                         {s.nbNuitees} n. · {s.typeChambre === "double" ? "Double" : "Indiv."}
                       </span>
                       <span className="heb-strong">{v3Dh(s.montant)}</span>
-                      <span className={s.factureId && reglees.has(s.factureId) ? "heb-regle" : "heb-a-regler"}>
-                        {s.factureId && reglees.has(s.factureId) ? "✓ Réglé" : s.factureId ? "À régler" : "Non facturé"}
-                      </span>
                     </li>
                   ))}
                 </ul>
@@ -519,35 +533,81 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
         </section>
       ) : null}
 
-      {onglet === "factures" ? (
+      {onglet === "factures" && canEdit ? (
         <section className="heb-section">
-          {load.factures.length === 0 ? <p className="v3-lead">Aucune facture enregistrée.</p> : null}
-          {load.factures.map((f: V3HebFacture) => (
-            <div key={f.id} className="v3-card heb-facture">
-              <div>
-                <strong>N° {f.numero}</strong>
-                <small>{v3DateFr(f.dateFacture)}</small>
-              </div>
-              <strong className="heb-facture-montant">{v3Dh(f.montant)}</strong>
-              {canEdit ? (
-                <select
-                  className={`v3-input heb-pill-select heb-pill-${f.statut}`}
-                  value={f.statut}
-                  onChange={(e) => void changerStatut(f.id, e.target.value as V3HebStatutFacture)}
-                  aria-label="Statut"
-                >
-                  <option value="reglee">Réglée</option>
-                  <option value="a_regler">À régler</option>
-                  <option value="non_renseigne">Non renseigné</option>
-                </select>
-              ) : (
-                <StatutPill statut={f.statut} />
-              )}
-              <button type="button" className="v3-btn v3-btn-ghost" disabled={!f.hasPdf} onClick={() => void ouvrirPdf(f.id)}>
-                {f.hasPdf ? "Voir PDF" : "Pas de PDF"}
-              </button>
+          <p className="heb-fin-note">
+            Gestion interne FRMT : la FRMT règle directement FOS Agri. Aucun montant n’est dû par les joueurs ou le staff.
+          </p>
+          {load.factures.length ? (
+            <div className="heb-fin-resume">
+              <span>
+                Facturé <strong>{v3Dh(load.factures.reduce((a, f) => a + f.montant, 0))}</strong>
+              </span>
+              <span>
+                Réglé <strong className="heb-green">{v3Dh(load.factures.reduce((a, f) => a + f.montantRegle, 0))}</strong>
+              </span>
+              <span>
+                Reste{" "}
+                <strong className="heb-red">
+                  {v3Dh(load.factures.reduce((a, f) => a + Math.max(0, f.montant - f.montantRegle), 0))}
+                </strong>
+              </span>
             </div>
-          ))}
+          ) : (
+            <p className="v3-lead">Aucune facture enregistrée.</p>
+          )}
+          {load.factures.map((f: V3HebFacture) => {
+            const reste = Math.max(0, f.montant - f.montantRegle);
+            return (
+              <div key={f.id} className="v3-card heb-facture2">
+                <div className="heb-facture2-head">
+                  <div>
+                    <strong>{f.numero}</strong>
+                    <small>
+                      {f.periodeDebut ? `Période : ${v3DateFr(f.periodeDebut)} → ${v3DateFr(f.periodeFin)}` : "Période non renseignée"}
+                      {f.dateFacture ? ` · Facture du ${v3DateFr(f.dateFacture)}` : ""}
+                    </small>
+                  </div>
+                  <StatutPill statut={f.statut} />
+                </div>
+                <div className="heb-facture2-grid">
+                  <span>
+                    <small>Montant total</small>
+                    <strong>{v3Dh(f.montant)}</strong>
+                  </span>
+                  <span>
+                    <small>Montant réglé</small>
+                    <strong className="heb-green">{v3Dh(f.montantRegle)}</strong>
+                  </span>
+                  <span>
+                    <small>Reste à régler</small>
+                    <strong className={reste > 0 ? "heb-red" : ""}>{v3Dh(reste)}</strong>
+                  </span>
+                  <span>
+                    <small>Date de règlement</small>
+                    <strong>{f.dateReglement ? v3DateFr(f.dateReglement) : "—"}</strong>
+                  </span>
+                </div>
+                {f.notes ? <p className="heb-facture2-note">{f.notes}</p> : null}
+                <div className="heb-facture2-actions">
+                  <button type="button" className="v3-btn v3-btn-primary" onClick={() => setReglement(f)}>
+                    {f.statut === "reglee" ? "Modifier le règlement" : "Enregistrer un règlement"}
+                  </button>
+                  <button type="button" className="v3-btn v3-btn-ghost" disabled={!f.hasPdf} onClick={() => void ouvrirPdf(f.id)}>
+                    {f.hasPdf ? "Facture PDF" : "Pas de PDF"}
+                  </button>
+                  <button
+                    type="button"
+                    className="v3-btn v3-btn-ghost"
+                    disabled={!f.hasJustificatif}
+                    onClick={() => void ouvrirJustificatif(f.id)}
+                  >
+                    {f.hasJustificatif ? "Justificatif de paiement" : "Pas de justificatif"}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </section>
       ) : null}
 
@@ -563,7 +623,7 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
                   <th>Chambre</th>
                   <th>Nuitées</th>
                   <th>Montant</th>
-                  <th>Facture</th>
+                  {canEdit ? <th>Facture</th> : null}
                   {canEdit ? <th /> : null}
                 </tr>
               </thead>
@@ -579,7 +639,7 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
                     <td>{s.typeChambre === "double" ? "Double" : "Indiv."}</td>
                     <td>{s.nbNuitees}</td>
                     <td className="heb-strong">{v3Dh(s.montant)}</td>
-                    <td>{s.factureNumero ?? "—"}</td>
+                    {canEdit ? <td>{s.factureNumero ?? "—"}</td> : null}
                     {canEdit ? (
                       <td className="heb-row-actions">
                         <button type="button" className="v3-btn v3-btn-ghost" onClick={() => setSejourEdit(s)}>
@@ -619,7 +679,103 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
           }}
         />
       ) : null}
+      {reglement ? (
+        <ReglementModal
+          facture={reglement}
+          onClose={() => setReglement(null)}
+          onSaved={() => {
+            setReglement(null);
+            refresh("Règlement enregistré ✓");
+          }}
+        />
+      ) : null}
       {toast ? <div className="heb-toast">{toast}</div> : null}
+    </div>
+  );
+}
+
+function ReglementModal({
+  facture,
+  onClose,
+  onSaved,
+}: {
+  facture: V3HebFacture;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [montant, setMontant] = useState(String(facture.montantRegle || facture.montant));
+  const [date, setDate] = useState(facture.dateReglement ?? new Date().toISOString().slice(0, 10));
+  const [fichier, setFichier] = useState<File | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const regle = Number(montant.replace(",", ".")) || 0;
+  const reste = Math.max(0, facture.montant - regle);
+
+  async function enregistrer(e: React.FormEvent) {
+    e.preventDefault();
+    setPending(true);
+    setError(null);
+    let justificatifPath: string | null = null;
+    if (fichier) {
+      if (!/^(application\/pdf|image\/)/.test(fichier.type)) {
+        setPending(false);
+        setError("Le justificatif doit être un PDF ou une image.");
+        return;
+      }
+      const supabase = createSupabaseBrowserClient();
+      if (!supabase) {
+        setPending(false);
+        setError("Stockage indisponible.");
+        return;
+      }
+      const ext = fichier.name.split(".").pop()?.toLowerCase() || "pdf";
+      const path = `justificatifs/${facture.numero.replace(/[^\w-]+/g, "_")}/${Date.now()}.${ext}`;
+      const up = await supabase.storage.from("fosagri-factures").upload(path, fichier, { contentType: fichier.type, upsert: false });
+      if (up.error) {
+        setPending(false);
+        setError("Envoi du justificatif impossible.");
+        return;
+      }
+      justificatifPath = path;
+    }
+    const res = await reglementFactureAction({ id: facture.id, montantRegle: regle, dateReglement: date, justificatifPath });
+    setPending(false);
+    if (res.ok) onSaved();
+    else setError(res.error);
+  }
+
+  return (
+    <div className="v3-modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
+      <form className="v3-modal heb-modal" onClick={(e) => e.stopPropagation()} onSubmit={(e) => void enregistrer(e)}>
+        <div className="v3-modal-head">
+          <strong>Règlement — {facture.numero}</strong>
+          <button type="button" className="v3-btn v3-btn-ghost" onClick={onClose}>
+            Fermer
+          </button>
+        </div>
+        <p className="v3-lead">Montant de la facture : <strong>{v3Dh(facture.montant)}</strong></p>
+        <div className="heb-row">
+          <div>
+            <label className="heb-label">Montant réglé (DH)</label>
+            <input className="v3-input" inputMode="decimal" value={montant} onChange={(e) => setMontant(e.target.value)} required />
+          </div>
+          <div>
+            <label className="heb-label">Date de règlement</label>
+            <input className="v3-input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+        </div>
+        <p className="v3-lead">
+          Reste à régler : <strong className={reste > 0 ? "heb-red" : "heb-green"}>{v3Dh(reste)}</strong> — statut{" "}
+          <strong>{regle <= 0 ? "À régler" : reste <= 0 ? "Réglée" : "Partiellement réglée"}</strong>
+        </p>
+        <label className="heb-label">Justificatif de paiement (PDF ou photo)</label>
+        <input className="v3-input" type="file" accept="application/pdf,image/*" onChange={(e) => setFichier(e.target.files?.[0] ?? null)} />
+        {facture.hasJustificatif && !fichier ? <p className="v3-lead">Un justificatif est déjà enregistré.</p> : null}
+        {error ? <p className="heb-warn">{error}</p> : null}
+        <button type="submit" className="v3-btn v3-btn-primary heb-submit" disabled={pending}>
+          {pending ? "Enregistrement…" : "Enregistrer le règlement"}
+        </button>
+      </form>
     </div>
   );
 }
@@ -825,13 +981,22 @@ function FactureModal({ load, onClose, onSaved }: { load: V3HebLoad; onClose: ()
   const [montant, setMontant] = useState("");
   const [statut, setStatut] = useState<V3HebStatutFacture>("a_regler");
   const [notes, setNotes] = useState("");
+  const [periodeDebut, setPeriodeDebut] = useState("");
+  const [periodeFin, setPeriodeFin] = useState("");
   const [pdf, setPdf] = useState<File | null>(null);
   const [sejourIds, setSejourIds] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const nonFactures = load.sejours.filter((s) => !s.factureId);
-  const totalCoche = nonFactures.filter((s) => sejourIds.includes(s.id)).reduce((a, s) => a + s.montant, 0);
+  const coches = nonFactures.filter((s) => sejourIds.includes(s.id));
+  const totalCoche = coches.reduce((a, s) => a + s.montant, 0);
+  const periodeAuto = coches.length
+    ? {
+        debut: coches.map((s) => s.dateArrivee).sort()[0]!,
+        fin: coches.map((s) => s.dateDepart).sort().reverse()[0]!,
+      }
+    : null;
 
   async function enregistrer(e: React.FormEvent) {
     e.preventDefault();
@@ -870,6 +1035,8 @@ function FactureModal({ load, onClose, onSaved }: { load: V3HebLoad; onClose: ()
       notes,
       sejourIds,
       pdfPath,
+      periodeDebut: periodeDebut || periodeAuto?.debut || "",
+      periodeFin: periodeFin || periodeAuto?.fin || "",
     });
     setPending(false);
     if (res.ok) onSaved();
@@ -914,6 +1081,26 @@ function FactureModal({ load, onClose, onSaved }: { load: V3HebLoad; onClose: ()
               <option value="reglee">Réglée</option>
               <option value="non_renseigne">Non renseigné</option>
             </select>
+          </div>
+        </div>
+        <div className="heb-row">
+          <div>
+            <label className="heb-label">Période du</label>
+            <input
+              className="v3-input"
+              type="date"
+              value={periodeDebut || periodeAuto?.debut || ""}
+              onChange={(e) => setPeriodeDebut(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="heb-label">au</label>
+            <input
+              className="v3-input"
+              type="date"
+              value={periodeFin || periodeAuto?.fin || ""}
+              onChange={(e) => setPeriodeFin(e.target.value)}
+            />
           </div>
         </div>
         <label className="heb-label">PDF de la facture</label>
