@@ -7,6 +7,21 @@ import { v3PostLoginPath } from "@/v3/lib/roles.server";
 
 export const dynamic = "force-dynamic";
 
+const MOBILE_LOGIN_CSS = `
+@media (max-width: 1023px) {
+  .login-v3-hero, .login-v3-footer, .login-v3-dev, .login-v3-tabs, .login-v3-card-sub { display: none !important; }
+  .login-v3-grid { min-height: 100dvh !important; display: flex !important; flex-direction: column !important; }
+  .login-v3-panel { flex: 1 !important; min-height: 100dvh !important; padding: 24px 18px !important; align-items: center !important; }
+  .login-v3-mobile-brand { margin-bottom: 18px !important; }
+  .login-v3-mobile-brand .login-v3-logo-plaque { margin-bottom: 10px !important; }
+  .login-v3-federation-sm { font-size: 12px !important; }
+  .login-v3-card-head { padding-top: 18px !important; padding-bottom: 6px !important; }
+  .login-v3-form { padding: 8px 20px 22px !important; }
+  .login-v3-form form > * + * { margin-top: 14px !important; }
+}
+`;
+
+
 export default async function LoginPage() {
   const user = await getAuthUserFromServer();
   if (user) {
@@ -24,5 +39,10 @@ export default async function LoginPage() {
     }
   }
 
-  return <LoginScreen configured={configured} projectRef={projectRef} />;
+  return (
+    <>
+      <style dangerouslySetInnerHTML={{ __html: MOBILE_LOGIN_CSS }} />
+      <LoginScreen configured={configured} projectRef={projectRef} />
+    </>
+  );
 }
