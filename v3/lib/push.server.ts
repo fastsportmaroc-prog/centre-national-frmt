@@ -25,7 +25,8 @@ function admin() {
   return client;
 }
 
-type VapidKeys = { publicKey: string; privateJwk: crypto.webcrypto.JsonWebKey };
+type Jwk = { x?: string; y?: string; [k: string]: unknown };
+type VapidKeys = { publicKey: string; privateJwk: Jwk };
 
 /** Clés VAPID stockées dans app_push_config (générées au premier usage). */
 export async function v3PushVapid(): Promise<VapidKeys> {
@@ -37,10 +38,10 @@ export async function v3PushVapid(): Promise<VapidKeys> {
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (data?.vapid_public && data.vapid_private_jwk) {
-    return { publicKey: data.vapid_public as string, privateJwk: data.vapid_private_jwk as crypto.webcrypto.JsonWebKey };
+    return { publicKey: data.vapid_public as string, privateJwk: data.vapid_private_jwk as Jwk };
   }
   const { privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
-  const jwk = privateKey.export({ format: "jwk" });
+  const jwk = privateKey.export({ format: "jwk" }) as Jwk;
   const publicKey = b64u(Buffer.concat([Buffer.from([4]), fromB64u(jwk.x!), fromB64u(jwk.y!)]));
   const { error: upError } = await db
     .from("app_push_config")
@@ -85,7 +86,7 @@ function jwtVapid(endpoint: string, vapid: VapidKeys): string {
   const body = b64u(
     Buffer.from(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: SUBJECT }))
   );
-  const key = crypto.createPrivateKey({ key: vapid.privateJwk, format: "jwk" });
+  const key = crypto.createPrivateKey({ key: vapid.privateJwk as never, format: "jwk" });
   const sig = crypto.sign("sha256", Buffer.from(`${head}.${body}`), { key, dsaEncoding: "ieee-p1363" });
   return `${head}.${body}.${b64u(sig)}`;
 }
