@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { v3GetRole, v3GetUser } from "@/v3/lib/session.server";
 import { ProgrammeWeek } from "@/v3/components/ProgrammeWeek";
@@ -16,6 +17,11 @@ export default async function V3ProgrammePage({ searchParams }: Props) {
   const [user, role] = await Promise.all([v3GetUser(), v3GetRole()]);
   if (!v3CanSeeProgramme(role)) {
     redirect(v3HomeForRole(role));
+  }
+  // Responsables (consultation) : à la connexion, accueil sur « Effectif ».
+  if (v3IsConsultation(role)) {
+    const referer = (await headers()).get("referer") ?? "";
+    if (referer.includes("/auth/login")) redirect(v3HomeForRole(role));
   }
 
   const canEdit = v3CanEditProgramme(role);

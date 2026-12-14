@@ -13,19 +13,19 @@ const TERRAINS: V3NavItem = { href: "/v3/terrains", label: "Terrains & Infra", e
 const HEBERGEMENT: V3NavItem = { href: "/v3/hebergement", label: "Hébergement", emoji: "🛏️" };
 const RESTAURATION: V3NavItem = { href: "/v3/restauration", label: "Repas", emoji: "🍽️" };
 const PERFORMANCE: V3NavItem = { href: "/v3/performance", label: "Performance", emoji: "⚡" };
-const PRESENCE: V3NavItem = { href: "/v3/presence", label: "Présence", emoji: "👥" };
+const PRESENCE: V3NavItem = { href: "/v3/presence", label: "Effectif", emoji: "👥" };
 const QR: V3NavItem = { href: "/v3/qr", label: "Mon QR", emoji: "🔳" };
 const SCAN: V3NavItem = { href: "/v3/scan", label: "Scan", emoji: "📷" };
 
 export function v3NavForRole(role: V3Role): V3NavItem[] {
   if (role === "admin") {
-    return [PROGRAMME, TERRAINS, PRESENCE, PERFORMANCE, HEBERGEMENT, RESTAURATION];
+    return [PRESENCE, PROGRAMME, TERRAINS, PERFORMANCE, HEBERGEMENT, RESTAURATION];
   }
   if (role === "coach") {
     return [PROGRAMME, TERRAINS, PERFORMANCE, AUJOURDHUI];
   }
   if (role === "consultation") {
-    return [PROGRAMME, TERRAINS, PRESENCE, PERFORMANCE, HEBERGEMENT];
+    return [PRESENCE, PROGRAMME, TERRAINS, PERFORMANCE, HEBERGEMENT];
   }
   if (role === "traiteur") {
     return [SCAN, RESTAURATION];
@@ -34,7 +34,8 @@ export function v3NavForRole(role: V3Role): V3NavItem[] {
 }
 
 export function v3HomeForRole(role: V3Role): string {
-  if (role === "admin" || role === "coach" || role === "consultation") return PROGRAMME.href;
+  if (role === "consultation") return PRESENCE.href;
+  if (role === "admin" || role === "coach") return PROGRAMME.href;
   if (role === "traiteur") return SCAN.href;
   return AUJOURDHUI.href;
 }

@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "CNE Planning — FRMT",
     short_name: "CNE Planning",
-    start_url: "/v3/programme",
+    start_url: "/v3",
     display: "standalone",
     theme_color: "#006233",
     background_color: "#ffffff",

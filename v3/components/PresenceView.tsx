@@ -169,8 +169,8 @@ export function PresenceView({ load, today, canEdit }: { load: V3PresenceLoad; t
     <div className="prs">
       <div className="prs-head">
         <div>
-          <h1 className="v3-h1">Présence</h1>
-          <p className="v3-lead mb-0">Coachs, staff et joueurs au Centre National</p>
+          <h1 className="v3-h1">Effectif</h1>
+          <p className="v3-lead mb-0">Coachs, staff et joueurs présents au Centre National</p>
         </div>
         {canEdit ? (
           <button type="button" className="v3-btn v3-btn-primary" onClick={() => setForm(VIDE("staff", estSemaineCourante ? today : lundi))}>
