@@ -1,7 +1,7 @@
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { v3GetRole, v3GetUser } from "@/v3/lib/session.server";
 import { ProgrammeWeek } from "@/v3/components/ProgrammeWeek";
+import { AfterLoginHome } from "./AfterLoginHome";
 import { v3TodayISO } from "@/v3/lib/format";
 import { v3HomeForRole } from "@/v3/lib/nav";
 import { loadCatalogueCoachs, loadCatalogueJoueurs } from "@/v3/lib/catalogue.server";
@@ -16,11 +16,6 @@ type Props = {
 export default async function V3ProgrammePage({ searchParams }: Props) {
   const [user, role] = await Promise.all([v3GetUser(), v3GetRole()]);
   if (!v3CanSeeProgramme(role)) {
-    redirect(v3HomeForRole(role));
-  }
-  // Responsables (consultation) : juste après la connexion, accueil sur « Effectif ».
-  // Cookie posé par la page de connexion, effacé dès l'arrivée sur Effectif.
-  if (v3IsConsultation(role) && (await cookies()).get("v3_after_login")?.value === "1") {
     redirect(v3HomeForRole(role));
   }
 
@@ -44,6 +39,7 @@ export default async function V3ProgrammePage({ searchParams }: Props) {
 
   return (
     <div className="v3-prog-page">
+      <AfterLoginHome redirectTo={v3IsConsultation(role) ? v3HomeForRole(role) : null} />
       <ProgrammeWeek
         date={date}
         canEdit={canEdit}
