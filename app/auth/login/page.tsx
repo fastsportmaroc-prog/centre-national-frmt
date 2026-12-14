@@ -15,6 +15,7 @@ const MOBILE_LOGIN_CSS = `
   .login-v3-mobile-brand { margin-bottom: 18px !important; }
   .login-v3-mobile-brand .login-v3-logo-plaque { margin-bottom: 10px !important; }
   .login-v3-federation-sm { font-size: 12px !important; }
+  .login-v3-mobile-brand::after { content: "Centre National"; display: block; margin-top: 6px; font-size: 20px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--frmt-green, #0b6b3a); }
   .login-v3-card-head { padding-top: 18px !important; padding-bottom: 6px !important; }
   .login-v3-form { padding: 8px 20px 22px !important; }
   .login-v3-form form > * + * { margin-top: 14px !important; }
