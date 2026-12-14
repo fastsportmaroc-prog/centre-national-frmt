@@ -1639,3 +1639,134 @@
 .heb-check-list { display: flex; flex-direction: column; gap: 2px; max-height: 200px; overflow-y: auto; border: 1px solid var(--v3-line); border-radius: 12px; padding: 6px 10px; }
 .heb-submit { margin-top: 6px; min-height: 48px; }
 .heb-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom)); background: var(--v3-ink); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 90; box-shadow: 0 8px 24px rgba(0,0,0,0.2); }
+/* Terrains & Infra — détail au-dessus de la barre du bas + vue Liste mobile */
+.v3-occ-detail-backdrop {
+  z-index: 65;
+}
+
+.v3-occ-detail {
+  max-height: 85dvh;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  -webkit-overflow-scrolling: touch;
+}
+
+.v3-occ-detail-coach {
+  font-weight: 600;
+  margin-top: 6px !important;
+}
+
+.v3-occ-detail-label {
+  margin-top: 10px !important;
+  font-size: 12px !important;
+  font-weight: 700;
+  color: var(--v3-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.v3-occ-joueurs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+
+.v3-occ-joueur {
+  background: #e8f5ee;
+  color: #14532d;
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.v3-occ-tools {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.v3-occ-mode {
+  margin: 0;
+}
+
+.v3-occ-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 12px;
+}
+
+.v3-occ-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  background: #fff;
+  border: 1px solid var(--v3-line);
+  border-left: 5px solid var(--v3-green);
+  border-radius: 14px;
+  padding: 12px 14px;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  touch-action: manipulation;
+}
+
+.v3-occ-card:active {
+  transform: scale(0.99);
+  background: #f8faf9;
+}
+
+.v3-occ-card.is-conflict {
+  border-color: #fca5a5;
+  background: #fff7f7;
+}
+
+.v3-occ-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.v3-occ-card-top strong {
+  font-size: 16px;
+}
+
+.v3-occ-card-lieu {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--v3-green);
+  background: #e8f5ee;
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.v3-occ-live {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: #dc2626;
+  border-radius: 999px;
+  padding: 3px 8px;
+}
+
+.v3-occ-warn-pill {
+  font-size: 11px;
+  font-weight: 700;
+  color: #b91c1c;
+}
+
+.v3-occ-card-joueurs {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.35;
+}
+
+.v3-occ-card-sub {
+  font-size: 13px;
+  color: var(--v3-muted);
+}

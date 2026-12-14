@@ -22,6 +22,7 @@ import { SeanceForm, type V3SeanceSaved } from "./SeanceForm";
 import { V3Empty } from "./V3Empty";
 
 const HIDE_KEY = "v3-terrains-masquer-vides";
+const MODE_KEY = "v3-terrains-mode-jour";
 
 type Props = {
   data: V3OccupationJour;
@@ -59,6 +60,7 @@ export function TerrainsOccupancy({
   const [vue, setVue] = useState<"jour" | "semaine">("jour");
   const [hideEmpty, setHideEmpty] = useState(false);
   const [fullDay, setFullDay] = useState(false);
+  const [mode, setMode] = useState<"liste" | "grille">("grille");
   const [detail, setDetail] = useState<V3OccupationBloc | null>(null);
   const [editing, setEditing] = useState<V3SeanceView | null>(null);
   const [nowMin, setNowMin] = useState(() => {
@@ -68,6 +70,9 @@ export function TerrainsOccupancy({
 
   useEffect(() => {
     setHideEmpty(window.localStorage.getItem(HIDE_KEY) === "1");
+    const saved = window.localStorage.getItem(MODE_KEY);
+    if (saved === "liste" || saved === "grille") setMode(saved);
+    else if (window.matchMedia("(max-width: 899px)").matches) setMode("liste");
   }, []);
 
   useEffect(() => {
@@ -137,6 +142,18 @@ export function TerrainsOccupancy({
       `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-${String(next.getDate()).padStart(2, "0")}`
     );
   }
+
+  function changeMode(next: "liste" | "grille") {
+    setMode(next);
+    window.localStorage.setItem(MODE_KEY, next);
+  }
+
+  const terrainNom = (id: string) => data.terrains.find((t) => t.id === id)?.nom ?? "";
+  const blocsListe = [...data.blocs].sort(
+    (a, b) =>
+      timeToMinutes(a.heureDebut) - timeToMinutes(b.heureDebut) ||
+      terrainNom(a.terrainId).localeCompare(terrainNom(b.terrainId), "fr")
+  );
 
   function toggleHide() {
     setHideEmpty((prev) => {
@@ -281,12 +298,24 @@ export function TerrainsOccupancy({
 
       <p className="v3-lead">{v3BandeauOccupation(data.terrains, data.blocs)}</p>
       <div className="v3-occ-tools">
+        <div className="v3-vue-toggle v3-occ-mode" role="group" aria-label="Affichage">
+          <button type="button" data-active={mode === "liste" ? "true" : "false"} onClick={() => changeMode("liste")}>
+            Liste
+          </button>
+          <button type="button" data-active={mode === "grille" ? "true" : "false"} onClick={() => changeMode("grille")}>
+            Grille
+          </button>
+        </div>
+        {mode === "grille" ? (
+          <>
         <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={toggleHide}>
           {hideEmpty ? "Afficher les vides" : "Masquer les vides"}
         </button>
         <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={() => setFullDay((v) => !v)}>
           {fullDay ? "Plage auto" : "Journée complète"}
         </button>
+          </>
+        ) : null}
       </div>
 
       {data.terrains.length === 0 ? (
@@ -294,6 +323,52 @@ export function TerrainsOccupancy({
           title="Aucun terrain"
           text="Aucun lieu V3 lu depuis infrastructures (courts 1 à 5, salle fitness, physique extérieur)."
         />
+      ) : mode === "liste" ? (
+        blocsListe.length === 0 ? (
+          <V3Empty title="Tout est libre" text="Aucune séance ni réservation ce jour-là." />
+        ) : (
+          <div className="v3-occ-list">
+            {blocsListe.map((bloc) => {
+              const conflict = conflicts.has(bloc.id);
+              const nom = terrainNom(bloc.terrainId).split(" · ")[0] || bloc.lieu || "";
+              const enCours =
+                data.date === today &&
+                nowMin >= timeToMinutes(bloc.heureDebut) &&
+                nowMin < timeToMinutes(bloc.heureDebut) + bloc.dureeMinutes;
+              return (
+                <button
+                  key={bloc.id}
+                  type="button"
+                  className={`v3-occ-card${conflict ? " is-conflict" : ""}`}
+                  style={{ borderLeftColor: bloc.couleur || "var(--v3-green)" }}
+                  onClick={() => setDetail(bloc)}
+                >
+                  <div className="v3-occ-card-top">
+                    <strong>{bloc.horaire}</strong>
+                    <span className="v3-occ-card-lieu">{nom}</span>
+                    {enCours ? <span className="v3-occ-live">En cours</span> : null}
+                    {conflict ? <span className="v3-occ-warn-pill">⚠ Conflit</span> : null}
+                  </div>
+                  {bloc.axes.length ? (
+                    <div className="v3-occ-axes">
+                      {bloc.axes.map((axe) => (
+                        <span key={axe.label} className="v3-occ-axe" style={{ background: axe.couleur || "#64748b" }}>
+                          {axe.label}
+                        </span>
+                      ))}
+                    </div>
+                  ) : bloc.axeLabel ? (
+                    <span className="v3-occ-card-sub">{bloc.axeLabel}</span>
+                  ) : null}
+                  {bloc.joueursComplets.length ? (
+                    <span className="v3-occ-card-joueurs">{bloc.joueursCourts.join(" · ")}</span>
+                  ) : null}
+                  {bloc.coachNom ? <span className="v3-occ-card-sub">👤 {bloc.coachNom}</span> : null}
+                </button>
+              );
+            })}
+          </div>
+        )
       ) : (
         <div className="v3-occ-scroll">
           <div className="v3-occ-head" style={{ gridTemplateColumns: gridCols }}>
@@ -390,10 +465,17 @@ export function TerrainsOccupancy({
               <p>{detail.axeLabel}</p>
             ) : null}
             {detail.lieu ? <p>{detail.lieu}</p> : null}
-            <p>Coach : {detail.coachNom || "Aucun coach"}</p>
+            <p className="v3-occ-detail-coach">👤 {detail.coachNom || "Aucun coach"}</p>
+            <p className="v3-occ-detail-label">
+              Joueurs{detail.joueursComplets.length ? ` (${detail.joueursComplets.length})` : ""}
+            </p>
             <div className="v3-occ-joueurs">
               {detail.joueursComplets.length ? (
-                detail.joueursComplets.map((nom) => <p key={nom}>{nom}</p>)
+                detail.joueursComplets.map((nom) => (
+                  <span key={nom} className="v3-occ-joueur">
+                    {nom}
+                  </span>
+                ))
               ) : (
                 <p>Aucun joueur</p>
               )}
