@@ -43,7 +43,7 @@ export default async function V3ProgrammePage({ searchParams }: Props) {
       <ProgrammeWeek
         date={date}
         canEdit={canEdit}
-        canAddPersonnes={canEdit && v3CanAddPersonnes(user?.email)}
+        canAddPersonnes={canEdit && (role === "admin" || v3CanAddPersonnes(user?.email))}
         load={load}
         basePath="/v3/programme"
       />

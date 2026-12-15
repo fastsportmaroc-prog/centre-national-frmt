@@ -17,3 +17,8 @@ export function v3CanAccessV2(email: string | null | undefined): boolean {
   if (!value) return false;
   return V3_V2_EMAILS.some((allowed) => allowed.toLowerCase() === value);
 }
+
+/** Page Paramètres (comptes et autorisations) : réservée à s.abderrazzaq. */
+export function v3EstProprietaire(email: string | null | undefined): boolean {
+  return v3CanAccessV2(email);
+}

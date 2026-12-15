@@ -43,7 +43,7 @@ export default async function V3TerrainsPage({ searchParams }: Props) {
         data={data}
         semaine={semaine}
         canEdit={canEdit}
-        canAddPersonnes={canEdit && v3CanAddPersonnes(user?.email)}
+        canAddPersonnes={canEdit && (role === "admin" || v3CanAddPersonnes(user?.email))}
         programme={programme}
       />
     </div>

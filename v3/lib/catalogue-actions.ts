@@ -6,6 +6,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin.server";
 import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { v3CanAddPersonnes } from "./admins";
+import { v3GetRole } from "./session.server";
 import { V3_CATEGORIES_AGE } from "./catalogue";
 import { v3LogError } from "./log";
 import type { V3Personne } from "./programme-types";
@@ -23,8 +24,8 @@ function fail(error: string): V3AjoutPersonneResult {
 async function requireAddPersonnes() {
   const user = await getAuthUserFromServer();
   if (!user) return { user: null, error: "Non authentifié." };
-  if (!v3CanAddPersonnes(user.email)) {
-    return { user: null, error: "Ajout réservé à l’administrateur autorisé." };
+  if (!v3CanAddPersonnes(user.email) && (await v3GetRole()) !== "admin") {
+    return { user: null, error: "Ajout réservé aux administrateurs." };
   }
   return { user, error: null };
 }

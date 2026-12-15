@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { LogoPlaceholder } from "@/components/brand/LogoPlaceholder";
 import { v3NavForRole } from "@/v3/lib/nav";
 import { V3_ROLE_LABELS, type V3Role } from "@/v3/lib/roles";
+import { v3EstProprietaire } from "@/v3/lib/admins";
 import { NotificationBell } from "./NotificationBell";
 import { PushToggle } from "./PushToggle";
 
@@ -72,6 +73,11 @@ export function V3Shell({ children, role }: { children: React.ReactNode; role: V
               <div className="flex shrink-0 items-center gap-2">
                 {role !== "consultation" ? <NotificationBell /> : null}
                 <PushToggle />
+                {v3EstProprietaire(user?.email) ? (
+                  <Link href="/v3/parametres" prefetch onClick={() => onNav("/v3/parametres")} className="v3-icon-btn" aria-label="Paramètres" title="Paramètres — comptes et autorisations">
+                    ⚙️
+                  </Link>
+                ) : null}
                 <span className="v3-role-pill">{V3_ROLE_LABELS[role]}</span>
                 <button type="button" className="v3-btn v3-btn-ghost md:hidden" onClick={() => void logout()}>
                   Sortir
