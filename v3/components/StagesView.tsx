@@ -1012,27 +1012,40 @@ function FormStage({ initial, load, onClose, onSaved }: {
             <label className="v3-label">Notes<textarea className="v3-input" rows={3} value={f.notes ?? ""} onChange={(e) => set("notes", e.target.value)} /></label>
           </div>
         </details>
-        <p style={{ margin: 0, fontSize: 12, color: "var(--v3-muted)" }}>
-          Les séances se créent dans Programme et l'hébergement dans Hébergement, comme aujourd'hui. Les participants occasionnels ne reçoivent aucun compte.
-        </p>
+        <section style={{ border: "1.5px solid #e8b84a", background: "#fffaf0", borderRadius: 12, padding: 10, display: "grid", gap: 6 }}>
+          <p style={{ margin: 0, fontWeight: 800, fontSize: 14 }}>🗓️ Planification et besoins en terrains</p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, fontSize: 12 }}>
+            <div style={{ background: "#fff", borderRadius: 8, padding: "6px 8px" }}><span style={{ color: "var(--v3-muted)" }}>Joueurs</span><br /><strong style={{ fontSize: 16 }}>{f.participantIds.length}</strong></div>
+            <div style={{ background: "#fff", borderRadius: 8, padding: "6px 8px" }}><span style={{ color: "var(--v3-muted)" }}>Entraîneurs</span><br /><strong style={{ fontSize: 16 }}>{new Set(f.staff.map((x) => x.entraineurId)).size}</strong></div>
+            <div style={{ background: "#fff", borderRadius: 8, padding: "6px 8px" }}><span style={{ color: "var(--v3-muted)" }}>Terrains (4 j./terrain)</span><br /><strong style={{ fontSize: 16 }}>{Math.ceil(f.participantIds.length / 4)}</strong></div>
+          </div>
+          <p style={{ margin: 0, fontSize: 12, color: "var(--v3-muted)" }}>
+            Étape suivante : horaires de chaque journée, terrains disponibles (vert / orange / rouge / gris) et entraîneurs. Les séances s'ajoutent alors automatiquement au Programme du jour et réservent les terrains.
+          </p>
+        </section>
         {err ? <p style={{ color: "#b91c1c", margin: 0 }}>{err}</p> : null}
-        <button
-          type="button"
-          className="v3-btn v3-btn-primary"
-          disabled={pending}
-          onClick={() =>
-            start(async () => {
-              const r = await saveStageAction({ ...f, responsableId: f.responsableId || null });
-              if (!r.ok) setErr(r.error);
-              else {
-                if (r.avertissement) window.alert(r.avertissement);
-                onSaved(r.id, !initial);
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: 8 }}>
+          {(["simple", "planifier"] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              className={`v3-btn ${mode === "planifier" ? "v3-btn-primary" : "v3-btn-ghost"}`}
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const r = await saveStageAction({ ...f, responsableId: f.responsableId || null });
+                  if (!r.ok) setErr(r.error);
+                  else {
+                    if (r.avertissement) window.alert(r.avertissement);
+                    onSaved(r.id, mode === "planifier");
+                  }
+                })
               }
-            })
-          }
-        >
-          {pending ? "Enregistrement…" : "Enregistrer"}
-        </button>
+            >
+              {pending ? "Enregistrement…" : mode === "planifier" ? "Enregistrer et planifier →" : "Enregistrer"}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );
