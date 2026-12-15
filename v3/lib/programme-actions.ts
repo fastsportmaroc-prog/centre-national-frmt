@@ -73,6 +73,22 @@ function fail(error: string, warnings: string[] = []): V3ActionResult {
   return { ok: false, error, warnings };
 }
 
+/** Séance générée par la planification d'un stage : se gère depuis la fiche du stage (source unique). */
+async function estSeanceStage(seanceId: string | null | undefined): Promise<boolean> {
+  if (!seanceId) return false;
+  const supabase = await getSupabaseServerDataClient();
+  const { data } = await supabase.from("app_seances").select("stage_planif").eq("id", seanceId).maybeSingle();
+  return Boolean(data?.stage_planif);
+}
+
+const MSG_STAGE = "Séance générée par un stage : modifiez-la depuis Stages → fiche du stage → Planification.";
+
+function messageConflit(message: string): string {
+  return message.includes("CONFLIT_TERRAIN")
+    ? `Terrain déjà réservé : ${message.replace(/^.*CONFLIT_TERRAIN:\s*/, "")}. Choisis un autre court ou un autre horaire.`
+    : message;
+}
+
 function appendNotifyWarnings(
   warnings: string[],
   result: { sansCompte: string[]; error: string | null; sent: number }
@@ -383,6 +399,7 @@ export async function saveSeanceAction(input: V3SeanceInput): Promise<V3ActionRe
   input.heureDebut = heureDebut;
   input.dureeMinutes = dureeMinutes;
   if (!input.joueurIds.length) return fail("Choisis au moins un joueur.");
+  if (await estSeanceStage(input.id)) return fail(MSG_STAGE);
 
   const supabase = await getSupabaseServerDataClient();
   const { data: axe, error: axeError } = await supabase
@@ -422,6 +439,10 @@ export async function saveSeanceAction(input: V3SeanceInput): Promise<V3ActionRe
   }
 
   const warnings = await collectWarnings(input, input.id ?? null);
+  const conflitCourt = warnings.find((w) => w.startsWith("Conflit terrain"));
+  if (conflitCourt && input.terrainId !== V3_INFRA.SALLE_FITNESS) {
+    return fail(`${conflitCourt.replace("Conflit terrain : ", "")} Double réservation impossible : choisis un autre court ou un autre horaire.`);
+  }
   const before = input.id ? await loadSeanceSnap(input.id) : null;
 
   try {
@@ -462,13 +483,13 @@ export async function saveSeanceAction(input: V3SeanceInput): Promise<V3ActionRe
         .eq("id", seanceId);
       if (error) {
         v3LogError("saveSeanceAction update", error);
-        return fail(error.message, warnings);
+        return fail(messageConflit(error.message), warnings);
       }
     } else {
       const { data, error } = await supabase.from("app_seances").insert(payload).select("id").single();
       if (error || !data) {
         v3LogError("saveSeanceAction insert", error ?? "insert vide");
-        return fail(error?.message ?? "Enregistrement impossible.", warnings);
+        return fail(messageConflit(error?.message ?? "Enregistrement impossible."), warnings);
       }
       seanceId = data.id as string;
     }
@@ -510,6 +531,7 @@ export async function deleteSeanceAction(
   const auth = await requireStaff();
   if (!auth.user) return fail(auth.error ?? "Accès refusé.");
   if (!(await v3Peut("programme", "supprimer"))) return fail("Suppression non autorisée pour ce compte.");
+  if (await estSeanceStage(seanceId)) return fail(MSG_STAGE);
   const supabase = await getSupabaseServerDataClient();
   const snap = await loadSeanceSnap(seanceId);
   const warnings: string[] = [];
@@ -546,6 +568,7 @@ export async function supprimerSeanceAction(seanceId: string): Promise<V3ActionR
   const auth = await requireStaff();
   if (!auth.user) return fail(auth.error ?? "Accès refusé.");
   if (!(await v3Peut("programme", "supprimer"))) return fail("Suppression non autorisée pour ce compte.");
+  if (await estSeanceStage(seanceId)) return fail(MSG_STAGE);
   const supabase = await getSupabaseServerDataClient();
   const { error } = await supabase.from("app_seances").delete().eq("id", seanceId);
   if (error) {
@@ -599,6 +622,7 @@ async function copySeancesToDate(params: {
   targetDate: string;
   targetWeekDate: string;
   userId: string;
+  ignores?: string[];
 }): Promise<number> {
   const supabase = await getSupabaseServerDataClient();
   const programme = await ensureWeekProgramme(params.targetWeekDate, params.userId);
@@ -608,7 +632,8 @@ async function copySeancesToDate(params: {
       "id, heure_debut, duree_minutes, axe_id, axe2_id, terrain_id, lieu, coach_id, coach2_id, note"
     )
     .eq("date_seance", params.sourceDate)
-    .eq("annulee", false);
+    .eq("annulee", false)
+    .or("stage_planif.is.null,stage_planif.eq.false");
   if (error) throw new Error(error.message);
   const source = rows ?? [];
   if (!source.length) return 0;
@@ -634,6 +659,10 @@ async function copySeancesToDate(params: {
       })
       .select("id")
       .single();
+    if (insError?.message.includes("CONFLIT_TERRAIN")) {
+      params.ignores?.push(`${params.targetDate} ${String(row.heure_debut).slice(0, 5)} : court déjà réservé, séance non copiée.`);
+      continue;
+    }
     if (insError || !created) throw new Error(insError?.message ?? "Duplication impossible.");
     const { data: liens } = await supabase
       .from("app_seance_joueurs")
@@ -659,6 +688,7 @@ export async function dupliquerJourVersJoursAction(params: {
   if (!auth.user) return fail(auth.error ?? "Accès refusé.");
   const targets = [...new Set(params.targetDates.filter((d) => d && d !== params.sourceDate))];
   if (!targets.length) return fail("Choisis au moins un jour cible.");
+  const ignores: string[] = [];
   try {
     let total = 0;
     for (const targetDate of targets) {
@@ -667,11 +697,12 @@ export async function dupliquerJourVersJoursAction(params: {
         targetDate,
         targetWeekDate: params.weekDate,
         userId: auth.user.id,
+        ignores,
       });
     }
     if (!total) return fail("Aucune séance à dupliquer ce jour-là.");
     revalidateV3();
-    return { ok: true, error: null, warnings: [] };
+    return { ok: true, error: null, warnings: ignores };
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Duplication impossible.");
   }
@@ -687,16 +718,18 @@ export async function dupliquerJourAction(params: {
   if (params.sourceDate === params.targetDate) {
     return fail("Choisis un autre jour cible.");
   }
+  const ignores: string[] = [];
   try {
     const n = await copySeancesToDate({
       sourceDate: params.sourceDate,
       targetDate: params.targetDate,
       targetWeekDate: params.weekDate,
       userId: auth.user.id,
+        ignores,
     });
     if (!n) return fail("Aucune séance à dupliquer ce jour-là.");
     revalidateV3();
-    return { ok: true, error: null, warnings: [] };
+    return { ok: true, error: null, warnings: ignores };
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Duplication impossible.");
   }
@@ -708,6 +741,7 @@ export async function copierSemainePrecedenteAction(weekDate: string): Promise<V
   const prev = addDaysISO(v3WeekDates(weekDate)[0]!, -7);
   const prevDays = v3WeekDates(prev);
   const currentDays = v3WeekDates(weekDate);
+  const ignores: string[] = [];
   try {
     let total = 0;
     for (let i = 0; i < 7; i++) {
@@ -716,11 +750,12 @@ export async function copierSemainePrecedenteAction(weekDate: string): Promise<V
         targetDate: currentDays[i]!,
         targetWeekDate: weekDate,
         userId: auth.user.id,
+        ignores,
       });
     }
     if (!total) return fail("La semaine précédente n’a aucune séance.");
     revalidateV3();
-    return { ok: true, error: null, warnings: [] };
+    return { ok: true, error: null, warnings: ignores };
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Copie impossible.");
   }

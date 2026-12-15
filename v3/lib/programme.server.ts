@@ -110,7 +110,7 @@ async function loadSeancesBetween(params: {
   let query = supabase
     .from("app_seances")
     .select(
-      "id, programme_id, date_seance, heure_debut, duree_minutes, axe_id, axe2_id, terrain_id, lieu, coach_id, coach2_id, note, modifiee, annulee"
+      "id, programme_id, date_seance, heure_debut, duree_minutes, axe_id, axe2_id, terrain_id, lieu, coach_id, coach2_id, note, modifiee, annulee, stage_id, stage_planif"
     )
     .gte("date_seance", params.dateDebut)
     .lte("date_seance", params.dateFin)
@@ -166,6 +166,11 @@ async function loadSeancesBetween(params: {
     ? await supabase.from("joueurs").select("id, prenom, nom").in("id", joueurIds)
     : { data: [] as { id: string; prenom: string; nom: string }[] };
   const joueurById = new Map((joueurRowsSeance ?? []).map((j) => [j.id, j]));
+  const stageIds = [...new Set(rows.map((r) => r.stage_id as string | null).filter((x): x is string => Boolean(x)))];
+  const { data: stageRows } = stageIds.length
+    ? await supabase.from("app_stages").select("id, intitule, categorie").in("id", stageIds)
+    : { data: [] as { id: string; intitule: string; categorie: string | null }[] };
+  const stageById = new Map((stageRows ?? []).map((st) => [st.id as string, st as { id: string; intitule: string; categorie: string | null }]));
 
   const liensBySeance = new Map<string, string[]>();
   for (const lien of liens ?? []) {
@@ -225,6 +230,10 @@ async function loadSeancesBetween(params: {
       joueurs: ids
         .map((id) => joueurById.get(id))
         .filter((j): j is { id: string; prenom: string; nom: string } => Boolean(j)),
+      stageId: (row.stage_id as string) ?? null,
+      stageNom: row.stage_id ? stageById.get(row.stage_id as string)?.intitule ?? "Stage" : null,
+      stageCategorie: row.stage_id ? stageById.get(row.stage_id as string)?.categorie ?? null : null,
+      stagePlanif: Boolean(row.stage_planif),
     });
   }
 

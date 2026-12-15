@@ -321,6 +321,13 @@ export function TerrainsOccupancy({
       <ProgrammeDayStrip days={days} selectedDay={data.date} seances={stripSeances} onSelect={go} />
 
       <p className="v3-lead">{v3BandeauOccupation(data.terrains, data.blocs)}</p>
+      {data.blocs.some((b) => b.stageNom) ? (
+        <p className="v3-occ-legende">
+          <span className="v3-occ-leg-stage">🏆 Stages : {v3LabelHeures(data.blocs.filter((b) => b.stageNom).reduce((m, b) => m + b.dureeMinutes, 0))}</span>
+          <span>Joueurs permanents : {v3LabelHeures(data.blocs.filter((b) => !b.stageNom && b.kind === "seance").reduce((m, b) => m + b.dureeMinutes, 0))}</span>
+          {conflicts.size ? <span className="v3-occ-leg-conflit">⚠ {conflicts.size} conflit(s)</span> : null}
+        </p>
+      ) : null}
       <div className="v3-occ-tools">
         <div className="v3-vue-toggle v3-occ-mode" role="group" aria-label="Affichage">
           <button type="button" data-active={mode === "liste" ? "true" : "false"} onClick={() => changeMode("liste")}>
@@ -445,7 +452,7 @@ export function TerrainsOccupancy({
                       <button
                         key={bloc.id}
                         type="button"
-                        className={`v3-occ-bloc${conflict ? " is-conflict" : ""}`}
+                        className={`v3-occ-bloc${conflict ? " is-conflict" : ""}${bloc.stageNom ? " is-stage" : ""}`}
                         style={{
                           top,
                           height,
@@ -461,7 +468,7 @@ export function TerrainsOccupancy({
                         onClick={() => setDetail(bloc)}
                       >
                         {conflict ? <span className="v3-occ-warn">⚠</span> : null}
-                        <strong>{bloc.horaire}</strong>
+                        <strong>{bloc.stageNom ? "🏆 " : ""}{bloc.horaire}</strong>
                         {joueursBloc(bloc) ? <span>{joueursBloc(bloc)}</span> : null}
                       </button>
                     );
@@ -522,7 +529,8 @@ export function TerrainsOccupancy({
                 <p>Aucun joueur</p>
               )}
             </div>
-            {detail.note ? <p>{detail.note}</p> : null}
+            {detail.stageNom ? <p><strong>🏆 Stage :</strong> {detail.stageNom}</p> : null}
+            {detail.note && !detail.stageNom ? <p>{detail.note}</p> : null}
             {detail.statut ? <p>Statut : {detail.statut}</p> : null}
             {canEdit && detail.seanceId && programme ? (
               <button

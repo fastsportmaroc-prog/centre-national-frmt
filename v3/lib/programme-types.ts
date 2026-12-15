@@ -34,6 +34,11 @@ export type V3SeanceView = {
   annulee: boolean;
   statutProgramme: string;
   joueurs: { id: string; prenom: string; nom: string }[];
+  /** Séance issue d'un stage (planifiée depuis la fiche du stage si stagePlanif). */
+  stageId?: string | null;
+  stageNom?: string | null;
+  stageCategorie?: string | null;
+  stagePlanif?: boolean;
 };
 
 export type V3Personne = {

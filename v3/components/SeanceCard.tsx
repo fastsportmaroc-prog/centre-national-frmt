@@ -63,6 +63,12 @@ export function SeanceCard({ s, canEdit, compact, suivi, onOpen, onMenu }: Props
       <span className="v3-seance-bar" style={{ background: s.axeCouleur }} />
       <div className="v3-seance-body">
         <p className="v3-seance-time">{v3CreneauAffiche(s.heureDebut, s.dureeMinutes)}</p>
+        {s.stageNom ? (
+          <p className="v3-seance-stage" title="Séance de stage national">
+            🏆 {s.stageNom}
+            {s.stageCategorie ? ` · ${s.stageCategorie}` : ""}
+          </p>
+        ) : null}
         <p className="v3-seance-axe">
           {axe} {s.axeNom}
           {s.axe2Nom ? ` + ${s.axe2Nom}` : ""}
@@ -75,7 +81,7 @@ export function SeanceCard({ s, canEdit, compact, suivi, onOpen, onMenu }: Props
   );
 
   return (
-    <div className={`v3-seance${compact ? " v3-seance-compact" : ""}${s.annulee ? " v3-seance-annulee" : ""}`}>
+    <div className={`v3-seance${compact ? " v3-seance-compact" : ""}${s.annulee ? " v3-seance-annulee" : ""}${s.stageId ? " v3-seance-stage-bloc" : ""}`}>
       <div className="v3-seance-row">
         {onOpen ? (
           <button

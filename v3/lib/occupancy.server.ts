@@ -43,6 +43,8 @@ export type V3OccupationBloc = {
   note: string | null;
   statut: string | null;
   modifiee: boolean;
+  /** Séance d'un stage national (sinon joueurs permanents / réservation). */
+  stageNom?: string | null;
 };
 
 export type V3HeatCell = {
@@ -762,7 +764,7 @@ async function loadBlocsOccupationJour(dateIso: string, terrains: V3Terrain[]): 
     const { data, error } = await supabase
       .from("app_seances")
       .select(
-        "id, programme_id, heure_debut, duree_minutes, axe_id, axe2_id, terrain_id, lieu, coach_id, coach2_id, note, modifiee, annulee"
+        "id, programme_id, heure_debut, duree_minutes, axe_id, axe2_id, terrain_id, lieu, coach_id, coach2_id, note, modifiee, annulee, stage_id"
       )
       .eq("date_seance", dateIso)
       .eq("annulee", false);
@@ -785,6 +787,11 @@ async function loadBlocsOccupationJour(dateIso: string, terrains: V3Terrain[]): 
         : Promise.resolve({ data: [] as { id: string; statut: string }[] }),
     ]);
 
+    const stageIds = [...new Set(rows.map((row) => row.stage_id as string | null).filter((x): x is string => Boolean(x)))];
+    const { data: stageRows } = stageIds.length
+      ? await supabase.from("app_stages").select("id, intitule").in("id", stageIds)
+      : { data: [] as { id: string; intitule: string }[] };
+    const stageNom = new Map((stageRows ?? []).map((st) => [st.id as string, String(st.intitule ?? "Stage")]));
     const joueurIds = [...new Set((liens ?? []).map((l) => l.joueur_id as string))];
     const { data: joueurs } = joueurIds.length
       ? await supabase.from("joueurs").select("id, prenom, nom").in("id", joueurIds)
@@ -860,6 +867,7 @@ async function loadBlocsOccupationJour(dateIso: string, terrains: V3Terrain[]): 
         note: (row.note as string) ?? null,
         statut,
         modifiee: Boolean(row.modifiee),
+        stageNom: row.stage_id ? stageNom.get(row.stage_id as string) ?? "Stage" : null,
       };
 
       const terrainId = (row.terrain_id as string) ?? "";
@@ -962,4 +970,46 @@ function v3KineIntervenant(coachNom: string | null): string {
   const [prenom, ...rest] = coachNom.split(" ");
   if (v3EstKinePersonne(prenom, rest.join(" "))) return `${coachNom} (kiné)`;
   return `${V3_KINE_NOM} (kiné) · coach ${coachNom}`;
+}
+
+/** Intervalles occupés par terrain pour un jour (minutes depuis minuit), avec libellé — séances et réservations. */
+export async function v3IntervallesOccupes(
+  dateIso: string,
+  options: { excludeStageId?: string | null } = {}
+): Promise<{ terrains: V3Terrain[]; occupes: Map<string, { debut: number; fin: number; label: string; stageId: string | null }[]> }> {
+  const terrains = await loadLieuxV3Actifs();
+  const occupes = new Map<string, { debut: number; fin: number; label: string; stageId: string | null }[]>();
+  const push = (id: string, debut: number, fin: number, label: string, stageId: string | null) => {
+    occupes.set(id, [...(occupes.get(id) ?? []), { debut, fin, label, stageId }]);
+  };
+  const minutes = (d: Date) => d.getHours() * 60 + d.getMinutes();
+  for (const resa of await loadReservationsJour(dateIso)) {
+    const r = resaRange(dateIso, resa);
+    const jour = new Date(`${dateIso}T00:00:00`);
+    const debut = r.debut < jour ? 0 : minutes(r.debut);
+    const finJour = new Date(jour.getTime() + 86_400_000);
+    const fin = r.fin >= finJour ? 24 * 60 : minutes(r.fin);
+    push(resa.infrastructure_id, debut, Math.max(debut + 1, fin), resa.notes?.trim() || "Réservation", null);
+  }
+  const clients = await getOccupancyClients();
+  for (const supabase of clients) {
+    const { data, error } = await supabase
+      .from("app_seances")
+      .select("id, terrain_id, heure_debut, duree_minutes, note, stage_id, stage_planif")
+      .eq("date_seance", dateIso)
+      .eq("annulee", false)
+      .not("terrain_id", "is", null);
+    if (error) {
+      v3LogError("v3IntervallesOccupes", error);
+      continue;
+    }
+    for (const row of data ?? []) {
+      if (options.excludeStageId && row.stage_id === options.excludeStageId && row.stage_planif) continue;
+      const [h, m] = String(row.heure_debut ?? "00:00").split(":").map(Number);
+      const debut = (h ?? 0) * 60 + (m ?? 0);
+      push(row.terrain_id as string, debut, debut + Math.max(1, Number(row.duree_minutes ?? 60)), (row.note as string)?.trim() || "Séance", (row.stage_id as string) ?? null);
+    }
+    break;
+  }
+  return { terrains, occupes };
 }

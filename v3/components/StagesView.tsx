@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useAcces, usePeut } from "./AccesProvider";
+import { StagePlanif } from "./StagePlanif";
 import { v3PeutClient } from "@/v3/lib/modules";
 import { saveStageAction, statutParticipationAction, supprimerStageAction, type V3StageInput } from "@/v3/lib/stages-actions";
 import {
@@ -158,6 +159,7 @@ export function StagesView({ load, today }: { load: V3StagesLoad; today: string 
   const peutAjouter = usePeut("stages", "ajouter");
   const [onglet, setOnglet] = useState<Onglet>(onglets[0]?.[0] ?? "vue");
   const [fiche, setFiche] = useState<V3Stage | null>(null);
+  const [planifId, setPlanifId] = useState<string | null>(null);
   const [form, setForm] = useState<V3Stage | "new" | null>(null);
   const [rapportOuvert, setRapportOuvert] = useState(false);
 
@@ -226,9 +228,16 @@ export function StagesView({ load, today }: { load: V3StagesLoad; today: string 
 
       {fiche ? (
         <FicheStage s={load.stages.find((x) => x.id === fiche.id) ?? fiche} joueurs={joueurs}
-          onClose={() => setFiche(null)} onEdit={() => { setForm(fiche); setFiche(null); }} onChanged={() => router.refresh()} />
+          onClose={() => setFiche(null)} onEdit={() => { setForm(fiche); setFiche(null); }} onChanged={() => router.refresh()}
+          onPlanifier={() => { setPlanifId(fiche.id); setFiche(null); }} />
       ) : null}
-      {form ? <FormStage initial={form === "new" ? null : form} load={load} onClose={() => setForm(null)} onSaved={() => { setForm(null); router.refresh(); }} /> : null}
+      {form ? (
+        <FormStage initial={form === "new" ? null : form} load={load} onClose={() => setForm(null)}
+          onSaved={(id, nouveau) => { setForm(null); router.refresh(); if (nouveau && id) setPlanifId(id); }} />
+      ) : null}
+      {planifId && load.stages.find((x) => x.id === planifId) ? (
+        <StagePlanif s={load.stages.find((x) => x.id === planifId)!} joueurs={joueurs} onClose={() => setPlanifId(null)} />
+      ) : null}
       {rapportOuvert ? (
         <Rapports stages={stages} periodeLabel={v3LibellePeriode(periode, bornes)} joueurs={joueurs} coachNoms={coachNoms} onClose={() => setRapportOuvert(false)} />
       ) : null}
@@ -754,8 +763,8 @@ function Ligne({ l, v }: { l: string; v: React.ReactNode }) {
   );
 }
 
-function FicheStage({ s, joueurs, onClose, onEdit, onChanged }: {
-  s: V3Stage; joueurs: Map<string, V3StageJoueur>; onClose: () => void; onEdit: () => void; onChanged: () => void;
+function FicheStage({ s, joueurs, onClose, onEdit, onChanged, onPlanifier }: {
+  s: V3Stage; joueurs: Map<string, V3StageJoueur>; onClose: () => void; onEdit: () => void; onChanged: () => void; onPlanifier: () => void;
 }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
@@ -866,13 +875,16 @@ function FicheStage({ s, joueurs, onClose, onEdit, onChanged }: {
           </button> : <span />}
           {peutModifier ? <button type="button" className="v3-btn v3-btn-primary v3-btn-compact" onClick={onEdit}>Modifier</button> : null}
         </div>
+        {peutModifier && s.statut !== "annule" ? (
+          <button type="button" className="v3-btn v3-btn-ghost" onClick={onPlanifier}>🗓️ Planification des séances et terrains</button>
+        ) : null}
       </div>
     </div>
   );
 }
 
 function FormStage({ initial, load, onClose, onSaved }: {
-  initial: V3Stage | null; load: V3StagesLoad; onClose: () => void; onSaved: () => void;
+  initial: V3Stage | null; load: V3StagesLoad; onClose: () => void; onSaved: (id?: string, nouveau?: boolean) => void;
 }) {
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
@@ -1012,7 +1024,10 @@ function FormStage({ initial, load, onClose, onSaved }: {
             start(async () => {
               const r = await saveStageAction({ ...f, responsableId: f.responsableId || null });
               if (!r.ok) setErr(r.error);
-              else onSaved();
+              else {
+                if (r.avertissement) window.alert(r.avertissement);
+                onSaved(r.id, !initial);
+              }
             })
           }
         >

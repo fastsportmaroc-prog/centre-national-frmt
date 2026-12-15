@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { v3LogError } from "./log";
 import { v3RefusSi } from "./acces.server";
+import { v3ResynchroniserStage } from "./stage-planif-actions";
 import type { V3PartStatut, V3StageSexe, V3StageStatut, V3StageType, V3StaffRole } from "./stages-types";
 
-export type V3StageResult = { ok: boolean; error: string | null; id?: string };
+export type V3StageResult = { ok: boolean; error: string | null; id?: string; avertissement?: string | null };
 
 export type V3StageInput = {
   id?: string | null;
@@ -67,7 +68,10 @@ export async function saveStageAction(input: V3StageInput): Promise<V3StageResul
     updated_at: new Date().toISOString(),
   };
   let id = input.id ?? null;
+  let statutAvant: string | null = null;
   if (id) {
+    const { data: avant } = await db.from("app_stages").select("statut").eq("id", id).maybeSingle();
+    statutAvant = (avant?.statut as string) ?? null;
     const { error } = await db.from("app_stages").update(row).eq("id", id);
     if (error) return { ok: false, error: error.message };
   } else {
@@ -101,8 +105,13 @@ export async function saveStageAction(input: V3StageInput): Promise<V3StageResul
     if (error) v3LogError("stage staff", error);
   }
 
+  // Une seule source : les séances du stage suivent ses dates, participants et statut.
+  const avertissement = input.id ? await v3ResynchroniserStage(id, statutAvant, input.statut) : null;
+
   revalidatePath(PATH);
-  return { ok: true, error: null, id };
+  revalidatePath("/v3/programme");
+  revalidatePath("/v3/terrains");
+  return { ok: true, error: null, id, avertissement };
 }
 
 export async function statutParticipationAction(stageId: string, joueurId: string, statut: V3PartStatut): Promise<V3StageResult> {
@@ -123,7 +132,9 @@ export async function supprimerStageAction(stageId: string): Promise<V3StageResu
   const refus = await exigerAdmin("supprimer");
   if (refus) return refus;
   const db = await getSupabaseServerDataClient();
-  // Les séances et séjours liés sont conservés (stage_id remis à null par la clé étrangère).
+  // Les séances générées par la planification libèrent leurs terrains ; les séances historiques et séjours liés sont conservés.
+  const lib = await db.from("app_seances").delete().eq("stage_id", stageId).eq("stage_planif", true);
+  if (lib.error) return { ok: false, error: lib.error.message };
   const { error } = await db.from("app_stages").delete().eq("id", stageId);
   if (error) return { ok: false, error: error.message };
   revalidatePath(PATH);
