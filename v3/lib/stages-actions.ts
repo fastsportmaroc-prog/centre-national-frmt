@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { v3LogError } from "./log";
-import { v3GetRole } from "./session.server";
+import { v3RefusSi } from "./acces.server";
 import type { V3PartStatut, V3StageSexe, V3StageStatut, V3StageType, V3StaffRole } from "./stages-types";
 
 export type V3StageResult = { ok: boolean; error: string | null; id?: string };
@@ -34,12 +34,14 @@ export type V3StageInput = {
 const PATH = "/v3/stages";
 const txt = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
 
-async function exigerAdmin(): Promise<V3StageResult | null> {
-  return (await v3GetRole()) === "admin" ? null : { ok: false, error: "Réservé aux administrateurs." };
+/** Contrôle serveur des permissions de la rubrique Stages. */
+async function exigerAdmin(action: "ajouter" | "modifier" | "supprimer"): Promise<V3StageResult | null> {
+  const refus = await v3RefusSi("stages", action);
+  return refus ? { ok: false, error: refus } : null;
 }
 
 export async function saveStageAction(input: V3StageInput): Promise<V3StageResult> {
-  const refus = await exigerAdmin();
+  const refus = await exigerAdmin(input.id ? "modifier" : "ajouter");
   if (refus) return refus;
   if (!txt(input.intitule)) return { ok: false, error: "Intitulé obligatoire." };
   if (!input.dateDebut || !input.dateFin || input.dateFin < input.dateDebut) return { ok: false, error: "Dates invalides." };
@@ -104,7 +106,7 @@ export async function saveStageAction(input: V3StageInput): Promise<V3StageResul
 }
 
 export async function statutParticipationAction(stageId: string, joueurId: string, statut: V3PartStatut): Promise<V3StageResult> {
-  const refus = await exigerAdmin();
+  const refus = await exigerAdmin("modifier");
   if (refus) return refus;
   const db = await getSupabaseServerDataClient();
   const { error } = await db
@@ -118,7 +120,7 @@ export async function statutParticipationAction(stageId: string, joueurId: strin
 }
 
 export async function supprimerStageAction(stageId: string): Promise<V3StageResult> {
-  const refus = await exigerAdmin();
+  const refus = await exigerAdmin("supprimer");
   if (refus) return refus;
   const db = await getSupabaseServerDataClient();
   // Les séances et séjours liés sont conservés (stage_id remis à null par la clé étrangère).

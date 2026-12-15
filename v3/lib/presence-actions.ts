@@ -4,16 +4,11 @@ import { revalidatePath } from "next/cache";
 import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { v3LogError } from "./log";
 import { v3GetUser } from "./session.server";
+import { v3Peut } from "./acces.server";
 
 /** Saisie Présence : admin ou compte désigné (table app_presence_editeurs). */
 export async function v3CanEditPresence(): Promise<boolean> {
-  try {
-    const sb = await getSupabaseServerDataClient();
-    const { data, error } = await sb.rpc("app_can_edit_presence");
-    return !error && data === true;
-  } catch {
-    return false;
-  }
+  return (await v3Peut("effectif", "ajouter")) || (await v3Peut("effectif", "modifier"));
 }
 
 export type V3PresenceResult = { ok: boolean; error: string | null };
@@ -62,7 +57,7 @@ export async function savePresenceAction(input: V3PresenceInput): Promise<V3Pres
 }
 
 export async function deletePresenceAction(id: string): Promise<V3PresenceResult> {
-  if (!(await v3CanEditPresence())) return { ok: false, error: "Saisie non autorisée pour ce compte." };
+  if (!(await v3Peut("effectif", "supprimer"))) return { ok: false, error: "Saisie non autorisée pour ce compte." };
   const sb = await getSupabaseServerDataClient();
   const res = await sb.from("app_presences").delete().eq("id", id);
   if (res.error) return { ok: false, error: "Suppression impossible." };

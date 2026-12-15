@@ -1,14 +1,10 @@
 import { redirect } from "next/navigation";
 import { V3Empty } from "@/v3/components/V3Empty";
-import { v3HomeForRole } from "@/v3/lib/nav";
-import { v3CanSeeRestauration } from "@/v3/lib/roles";
-import { v3GetRole } from "@/v3/lib/session.server";
+import { v3ExigerModule, v3Perimetre } from "@/v3/lib/acces.server";
 
 export default async function V3RestaurationPage() {
-  const role = await v3GetRole();
-  if (!v3CanSeeRestauration(role)) {
-    redirect(v3HomeForRole(role));
-  }
+  await v3ExigerModule("restauration");
+  if ((await v3Perimetre("restauration")) === "perso") redirect("/v3/qr");
 
   return (
     <div>

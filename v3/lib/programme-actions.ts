@@ -31,6 +31,7 @@ import { loadCatalogueCoachs, loadCatalogueJoueurs } from "./catalogue.server";
 import { loadSemaineProgramme } from "./programme.server";
 import type { V3ProgrammeLoad } from "./programme-types";
 import { v3CanEditProgramme, v3CanSeeProgramme, v3IsConsultation } from "./roles";
+import { v3Peut, v3Perimetre } from "./acces.server";
 import { v3RoleFromSession } from "./roles.server";
 
 export type V3ActionResult = {
@@ -97,8 +98,8 @@ function revalidateV3() {
 async function requireStaff() {
   const user = await getAuthUserFromServer();
   if (!user) return { user: null, error: "Non authentifié." };
-  if (!v3CanEditProgramme(await v3RoleFromSession(user))) {
-    return { user: null, error: "Saisie réservée au coach et à l’admin." };
+  if (!(await v3Peut("programme", "ajouter")) && !(await v3Peut("programme", "modifier"))) {
+    return { user: null, error: "Action non autorisée pour ce compte." };
   }
   return { user, error: null };
 }
@@ -324,19 +325,17 @@ export async function chargerSemaineProgrammeAction(date: string): Promise<V3Pro
     groupesRecents: [],
   };
   if (!user) return empty;
-  if (!v3CanSeeProgramme(role)) {
-    if (role === "joueur") {
-      const joueurId = await resolveV3JoueurId(user);
-      return loadSemaineProgramme({ date, joueurId, staff: false });
-    }
-    return empty;
+  if (!(await v3Peut("programme", "voir"))) return empty;
+  if ((await v3Perimetre("programme")) === "perso") {
+    const joueurId = await resolveV3JoueurId(user);
+    return loadSemaineProgramme({ date, joueurId, staff: false });
   }
-  const canEdit = v3CanEditProgramme(role);
+  const canEdit = (await v3Peut("programme", "ajouter")) || (await v3Peut("programme", "modifier"));
   const load = await loadSemaineProgramme({
     date,
     joueurId: null,
     staff: canEdit,
-    lecteur: v3IsConsultation(role),
+    lecteur: !canEdit || v3IsConsultation(role),
   });
   if (canEdit) {
     const [joueurs, coachs] = await Promise.all([loadCatalogueJoueurs(), loadCatalogueCoachs()]);
@@ -510,6 +509,7 @@ export async function deleteSeanceAction(
 ): Promise<V3ActionResult> {
   const auth = await requireStaff();
   if (!auth.user) return fail(auth.error ?? "Accès refusé.");
+  if (!(await v3Peut("programme", "supprimer"))) return fail("Suppression non autorisée pour ce compte.");
   const supabase = await getSupabaseServerDataClient();
   const snap = await loadSeanceSnap(seanceId);
   const warnings: string[] = [];
@@ -545,6 +545,7 @@ export async function deleteSeanceAction(
 export async function supprimerSeanceAction(seanceId: string): Promise<V3ActionResult> {
   const auth = await requireStaff();
   if (!auth.user) return fail(auth.error ?? "Accès refusé.");
+  if (!(await v3Peut("programme", "supprimer"))) return fail("Suppression non autorisée pour ce compte.");
   const supabase = await getSupabaseServerDataClient();
   const { error } = await supabase.from("app_seances").delete().eq("id", seanceId);
   if (error) {

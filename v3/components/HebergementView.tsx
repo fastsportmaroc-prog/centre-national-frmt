@@ -72,7 +72,7 @@ function StatutPill({ statut }: { statut: V3HebStatutFacture }) {
   return <span className={`heb-pill heb-pill-${statut}`}>{V3_HEB_STATUT_LABELS[statut]}</span>;
 }
 
-export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: boolean }) {
+export function HebergementView({ load, canEdit, canFactures = canEdit }: { load: V3HebLoad; canEdit: boolean; canFactures?: boolean }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [onglet, setOnglet] = useState<Onglet>("mensuel");
@@ -81,7 +81,7 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
   const [sejourEdit, setSejourEdit] = useState<V3HebSejour | "new" | null>(null);
   const [factureOpen, setFactureOpen] = useState(false);
   const [reglement, setReglement] = useState<V3HebFacture | null>(null);
-  const onglets = canEdit ? ONGLETS : ONGLETS.filter((o) => o.id !== "factures");
+  const onglets = canFactures ? ONGLETS : ONGLETS.filter((o) => o.id !== "factures");
   const [toast, setToast] = useState<string | null>(null);
 
   const annees = useMemo(
@@ -533,7 +533,7 @@ export function HebergementView({ load, canEdit }: { load: V3HebLoad; canEdit: b
         </section>
       ) : null}
 
-      {onglet === "factures" && canEdit ? (
+      {onglet === "factures" && canFactures ? (
         <section className="heb-section">
           <p className="heb-fin-note">
             Gestion interne FRMT : la FRMT règle directement FOS Agri. Aucun montant n’est dû par les joueurs ou le staff.

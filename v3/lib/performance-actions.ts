@@ -5,17 +5,18 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin.server";
 import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { v3IsoJour } from "./performance-types";
 import { v3LogError } from "./log";
-import { v3GetRole, v3GetUser } from "./session.server";
+import { v3GetUser } from "./session.server";
+import { v3RefusSi } from "./acces.server";
 import { whoopConfigure, whoopDeconnecter, whoopLienConnexion, whoopSync } from "./whoop.server";
 
 export type V3PerfResult = { ok: boolean; error: string | null; url?: string | null; info?: string | null };
 
 const PATH = "/v3/performance";
 
-async function exiger(roles: ("admin" | "coach")[]): Promise<V3PerfResult | null> {
-  const role = await v3GetRole();
-  if (!roles.includes(role as "admin" | "coach")) return { ok: false, error: "Action non autorisée pour ce compte." };
-  return null;
+/** Contrôle serveur des permissions (rubrique + action). */
+async function exiger(code: string, action: "ajouter" | "modifier" | "supprimer"): Promise<V3PerfResult | null> {
+  const refus = await v3RefusSi(code, action);
+  return refus ? { ok: false, error: refus } : null;
 }
 
 const note = (v: unknown, min: number, max: number): number | null => {
@@ -41,7 +42,7 @@ export type V3PerfSuiviInput = {
 
 /** Saisie staff (préparateur physique / entraîneur). Charge = durée × RPE (calculée en base). */
 export async function saveSuiviAction(input: V3PerfSuiviInput): Promise<V3PerfResult> {
-  const denied = await exiger(["admin", "coach"]);
+  const denied = await exiger("performance", "ajouter");
   if (denied) return denied;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return { ok: false, error: "Date invalide." };
   const user = await v3GetUser();
@@ -74,7 +75,7 @@ export async function saveSuiviAction(input: V3PerfSuiviInput): Promise<V3PerfRe
 }
 
 export async function deleteSuiviAction(id: string): Promise<V3PerfResult> {
-  const denied = await exiger(["admin", "coach"]);
+  const denied = await exiger("performance", "supprimer");
   if (denied) return denied;
   const sb = await getSupabaseServerDataClient();
   const { error } = await sb.from("app_perf_suivi").delete().eq("id", id);
@@ -84,7 +85,7 @@ export async function deleteSuiviAction(id: string): Promise<V3PerfResult> {
 }
 
 export async function ajouterAuSuiviAction(joueurId: string): Promise<V3PerfResult> {
-  const denied = await exiger(["admin"]);
+  const denied = await exiger("performance.whoop", "modifier");
   if (denied) return denied;
   const sb = await getSupabaseServerDataClient();
   const { error } = await sb.from("app_perf_connexions").upsert({ joueur_id: joueurId }, { onConflict: "joueur_id" });
@@ -94,7 +95,7 @@ export async function ajouterAuSuiviAction(joueurId: string): Promise<V3PerfResu
 }
 
 export async function retirerDuSuiviAction(joueurId: string): Promise<V3PerfResult> {
-  const denied = await exiger(["admin"]);
+  const denied = await exiger("performance.whoop", "modifier");
   if (denied) return denied;
   const sb = await getSupabaseServerDataClient();
   const { data } = await sb.from("app_perf_connexions").select("statut").eq("joueur_id", joueurId).maybeSingle();
@@ -107,7 +108,7 @@ export async function retirerDuSuiviAction(joueurId: string): Promise<V3PerfResu
 
 /** Consentement du joueur (et autorisation parentale si mineur) — préalable à la connexion WHOOP. */
 export async function consentementAction(joueurId: string, consent: boolean, parental: boolean): Promise<V3PerfResult> {
-  const denied = await exiger(["admin"]);
+  const denied = await exiger("performance.whoop", "modifier");
   if (denied) return denied;
   const user = await v3GetUser();
   const sb = await getSupabaseServerDataClient();
@@ -126,7 +127,7 @@ export async function consentementAction(joueurId: string, consent: boolean, par
 }
 
 export async function lienWhoopAction(joueurId: string): Promise<V3PerfResult> {
-  const denied = await exiger(["admin"]);
+  const denied = await exiger("performance.whoop", "modifier");
   if (denied) return denied;
   if (!whoopConfigure()) {
     return { ok: false, error: "Identifiants WHOOP pas encore configurés (voir Connexions WHOOP)." };
@@ -153,7 +154,7 @@ export async function lienWhoopAction(joueurId: string): Promise<V3PerfResult> {
 }
 
 export async function syncWhoopAction(joueurId: string | null, historique = false): Promise<V3PerfResult> {
-  const denied = await exiger(["admin", "coach"]);
+  const denied = await exiger("performance", "modifier");
   if (denied) return denied;
   if (!whoopConfigure()) return { ok: false, error: "Identifiants WHOOP pas encore configurés." };
   const sb = await getSupabaseServerDataClient();
@@ -178,7 +179,7 @@ export async function syncWhoopAction(joueurId: string | null, historique = fals
 }
 
 export async function deconnecterWhoopAction(joueurId: string): Promise<V3PerfResult> {
-  const denied = await exiger(["admin"]);
+  const denied = await exiger("performance.whoop", "modifier");
   if (denied) return denied;
   try {
     await whoopDeconnecter(joueurId);
@@ -197,7 +198,7 @@ function alea(seed: number) {
 }
 
 export async function modeDemoAction(actif: boolean): Promise<V3PerfResult> {
-  const denied = await exiger(["admin"]);
+  const denied = await exiger("performance.whoop", "modifier");
   if (denied) return denied;
   const admin = createSupabaseAdminClient();
   if (!admin) return { ok: false, error: "Clé serveur Supabase manquante." };

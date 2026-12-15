@@ -2,6 +2,8 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useAcces, usePeut } from "./AccesProvider";
+import { v3PeutClient } from "@/v3/lib/modules";
 import { saveStageAction, statutParticipationAction, supprimerStageAction, type V3StageInput } from "@/v3/lib/stages-actions";
 import {
   V3_PART_STATUTS,
@@ -142,13 +144,19 @@ function Mini({ items }: { items: [string, string][] }) {
 
 type Onglet = "vue" | "stages" | "categories" | "clubs" | "coachs" | "participants";
 const ONGLETS: [Onglet, string][] = [["vue", "Vue d'ensemble"], ["stages", "Stages"], ["categories", "Catégories"], ["clubs", "Clubs"], ["coachs", "Entraîneurs"], ["participants", "Participants"]];
+/** Sous-onglet → rubrique de permission. */
+const ONGLET_MODULE: Record<Onglet, string> = { vue: "stages.vue", stages: "stages.liste", categories: "stages.categories", clubs: "stages.clubs", coachs: "stages.entraineurs", participants: "stages.participants" };
 
 export function StagesView({ load, today }: { load: V3StagesLoad; today: string }) {
   const router = useRouter();
   const [periode, setPeriode] = useState<V3Periode>("lancement");
   const [offset, setOffset] = useState(0);
   const [perso, setPerso] = useState({ du: "", au: "" });
-  const [onglet, setOnglet] = useState<Onglet>("vue");
+  const acces = useAcces();
+  const onglets = ONGLETS.filter(([k]) => !acces || v3PeutClient(acces, ONGLET_MODULE[k], "acces"));
+  const peutExporter = usePeut("stages", "exporter");
+  const peutAjouter = usePeut("stages", "ajouter");
+  const [onglet, setOnglet] = useState<Onglet>(onglets[0]?.[0] ?? "vue");
   const [fiche, setFiche] = useState<V3Stage | null>(null);
   const [form, setForm] = useState<V3Stage | "new" | null>(null);
   const [rapportOuvert, setRapportOuvert] = useState(false);
@@ -175,8 +183,8 @@ export function StagesView({ load, today }: { load: V3StagesLoad; today: string 
           <p style={{ margin: 0, fontSize: 12, color: MUTED }}>Pilotage de l'activité de formation et de détection</p>
         </div>
         <div style={{ display: "flex", gap: 6, flex: "0 0 auto" }}>
-          <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={() => setRapportOuvert(true)}>Rapport</button>
-          <button type="button" className="v3-btn v3-btn-primary v3-btn-compact" onClick={() => setForm("new")}>+ Stage</button>
+          {peutExporter ? <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={() => setRapportOuvert(true)}>Rapport</button> : null}
+          {peutAjouter ? <button type="button" className="v3-btn v3-btn-primary v3-btn-compact" onClick={() => setForm("new")}>+ Stage</button> : null}
         </div>
       </header>
 
@@ -199,7 +207,7 @@ export function StagesView({ load, today }: { load: V3StagesLoad; today: string 
           </div>
         ) : null}
         <div style={{ display: "flex", gap: 4, overflowX: "auto", scrollbarWidth: "none", borderTop: `1px solid ${LINE}`, paddingTop: 8 }}>
-          {ONGLETS.map(([k, l]) => (
+          {onglets.map(([k, l]) => (
             <button key={k} type="button" onClick={() => setOnglet(k)}
               style={{ flex: "0 0 auto", border: 0, background: "none", padding: "4px 8px", fontSize: 13, fontWeight: onglet === k ? 800 : 600, color: onglet === k ? VERT : MUTED, borderBottom: `2px solid ${onglet === k ? VERT : "transparent"}` }}>
               {l}
@@ -208,7 +216,8 @@ export function StagesView({ load, today }: { load: V3StagesLoad; today: string 
         </div>
       </div>
 
-      {onglet === "vue" ? <VueEnsemble stages={stages} agg={agg} joueurs={joueurs} coachNoms={coachNoms} onStage={setFiche} onOnglet={setOnglet} />
+      {!onglets.length ? <p style={{ fontSize: 13, color: MUTED }}>Aucune vue de cette rubrique n'est autorisée pour ce compte.</p>
+        : onglet === "vue" ? <VueEnsemble stages={stages} agg={agg} joueurs={joueurs} coachNoms={coachNoms} onStage={setFiche} onOnglet={setOnglet} />
         : onglet === "stages" ? <OngletStages stages={stages} joueurs={joueurs} today={today} onStage={setFiche} />
         : onglet === "categories" ? <OngletCategories stages={stages} joueurs={joueurs} coachNoms={coachNoms} onStage={setFiche} />
         : onglet === "clubs" ? <OngletClubs stages={stages} joueurs={joueurs} />
@@ -312,6 +321,7 @@ function LigneStage({ s, onOpen }: { s: V3Stage; onOpen: () => void }) {
 
 /* ------------------------------ Stages ------------------------------ */
 function OngletStages({ stages, joueurs, today, onStage }: { stages: V3Stage[]; joueurs: Map<string, V3StageJoueur>; today: string; onStage: (s: V3Stage) => void }) {
+  const peutExporter = usePeut("stages", "exporter");
   const [vue, setVue] = useState<"liste" | "calendrier">("liste");
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
@@ -340,7 +350,7 @@ function OngletStages({ stages, joueurs, today, onStage }: { stages: V3Stage[]; 
     <div style={{ display: "grid", gap: 10 }}>
       <div style={{ display: "flex", gap: 6 }}>
         <input className="v3-input" style={{ flex: 1, minWidth: 0 }} placeholder="Rechercher un stage, un entraîneur…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={exporter}>Excel</button>
+        {peutExporter ? <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={exporter}>Excel</button> : null}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 6 }}>
         <select className="v3-input" value={cat} onChange={(e) => setCat(e.target.value)}>
@@ -749,6 +759,8 @@ function FicheStage({ s, joueurs, onClose, onEdit, onChanged }: {
 }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
+  const peutModifier = usePeut("stages", "modifier");
+  const peutSupprimer = usePeut("stages", "supprimer");
   const parts = [...s.participants].sort((a, b) => nomJ(joueurs.get(a.joueurId)).localeCompare(nomJ(joueurs.get(b.joueurId)), "fr"));
   return (
     <div className="v3-panel-backdrop" onClick={onClose}>
@@ -789,7 +801,7 @@ function FicheStage({ s, joueurs, onClose, onEdit, onChanged }: {
                   className="v3-input"
                   style={{ width: 120, minHeight: 32, padding: "2px 6px", fontSize: 13 }}
                   value={p.statut}
-                  disabled={pending}
+                  disabled={pending || !peutModifier}
                   onChange={(e) =>
                     start(async () => {
                       const r = await statutParticipationAction(s.id, p.joueurId, e.target.value as V3PartStatut);
@@ -836,7 +848,7 @@ function FicheStage({ s, joueurs, onClose, onEdit, onChanged }: {
 
         {msg ? <p style={{ color: "#b91c1c", margin: 0 }}>{msg}</p> : null}
         <div style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
-          <button
+          {peutSupprimer ? <button
             type="button"
             className="v3-btn v3-btn-ghost v3-btn-compact"
             style={{ color: "#b91c1c" }}
@@ -851,8 +863,8 @@ function FicheStage({ s, joueurs, onClose, onEdit, onChanged }: {
             }}
           >
             Supprimer
-          </button>
-          <button type="button" className="v3-btn v3-btn-primary v3-btn-compact" onClick={onEdit}>Modifier</button>
+          </button> : <span />}
+          {peutModifier ? <button type="button" className="v3-btn v3-btn-primary v3-btn-compact" onClick={onEdit}>Modifier</button> : null}
         </div>
       </div>
     </div>

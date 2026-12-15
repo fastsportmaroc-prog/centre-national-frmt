@@ -4,17 +4,17 @@ import { revalidatePath } from "next/cache";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin.server";
 import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { v3LogError } from "./log";
-import { v3GetRole } from "./session.server";
+import { v3RefusSi } from "./acces.server";
 import type { V3HebStatutFacture } from "./hebergement-types";
 
 export type V3HebResult = { ok: boolean; error: string | null; url?: string | null };
 
 const BUCKET = "fosagri-factures";
 
-async function requireAdmin(): Promise<V3HebResult | null> {
-  const role = await v3GetRole();
-  if (role !== "admin") return { ok: false, error: "Action réservée à l’administrateur." };
-  return null;
+/** Contrôle serveur des permissions (rubrique + action). */
+async function requireAdmin(code: string, action: "voir" | "ajouter" | "modifier" | "supprimer"): Promise<V3HebResult | null> {
+  const refus = await v3RefusSi(code, action);
+  return refus ? { ok: false, error: refus } : null;
 }
 
 function isoOk(v: string): boolean {
@@ -36,7 +36,7 @@ export type V3HebSejourInput = {
 };
 
 export async function saveSejourAction(input: V3HebSejourInput): Promise<V3HebResult> {
-  const denied = await requireAdmin();
+  const denied = await requireAdmin("hebergement", input.id ? "modifier" : "ajouter");
   if (denied) return denied;
   if (!isoOk(input.dateArrivee) || !isoOk(input.dateDepart)) {
     return { ok: false, error: "Dates invalides." };
@@ -91,7 +91,7 @@ export async function saveSejourAction(input: V3HebSejourInput): Promise<V3HebRe
 }
 
 export async function deleteSejourAction(id: string): Promise<V3HebResult> {
-  const denied = await requireAdmin();
+  const denied = await requireAdmin("hebergement", "supprimer");
   if (denied) return denied;
   const supabase = await getSupabaseServerDataClient();
   const res = await supabase.from("app_heb_sejours").delete().eq("id", id);
@@ -118,7 +118,7 @@ export type V3HebFactureInput = {
 };
 
 export async function saveFactureAction(input: V3HebFactureInput): Promise<V3HebResult & { id?: string }> {
-  const denied = await requireAdmin();
+  const denied = await requireAdmin("hebergement.factures", input.id ? "modifier" : "ajouter");
   if (denied) return denied;
 
   const numero = input.numero.trim();
@@ -162,7 +162,7 @@ export async function saveFactureAction(input: V3HebFactureInput): Promise<V3Heb
 }
 
 export async function factureStatutAction(id: string, statut: V3HebStatutFacture): Promise<V3HebResult> {
-  const denied = await requireAdmin();
+  const denied = await requireAdmin("hebergement.factures", "modifier");
   if (denied) return denied;
   const supabase = await getSupabaseServerDataClient();
   const res = await supabase
@@ -186,7 +186,7 @@ export type V3HebReglementInput = {
 
 /** Règlement d'une facture FOS Agri (gestion interne FRMT). Le statut est déduit du montant réglé. */
 export async function reglementFactureAction(input: V3HebReglementInput): Promise<V3HebResult> {
-  const denied = await requireAdmin();
+  const denied = await requireAdmin("hebergement.factures", "modifier");
   if (denied) return denied;
   if (!Number.isFinite(input.montantRegle) || input.montantRegle < 0) return { ok: false, error: "Montant réglé invalide." };
   const supabase = await getSupabaseServerDataClient();
@@ -213,7 +213,7 @@ export async function reglementFactureAction(input: V3HebReglementInput): Promis
 
 /** URL signée (10 min) du justificatif de paiement — gestion interne (admin). */
 export async function justificatifUrlAction(id: string): Promise<V3HebResult> {
-  const denied = await requireAdmin();
+  const denied = await requireAdmin("hebergement.factures", "voir");
   if (denied) return denied;
   const supabase = await getSupabaseServerDataClient();
   const res = await supabase.from("app_heb_factures").select("justificatif_path").eq("id", id).maybeSingle();
@@ -227,7 +227,7 @@ export async function justificatifUrlAction(id: string): Promise<V3HebResult> {
 
 /** URL signée (10 min) pour consulter le PDF de la facture — gestion interne (admin). */
 export async function facturePdfUrlAction(id: string): Promise<V3HebResult> {
-  const denied = await requireAdmin();
+  const denied = await requireAdmin("hebergement.factures", "voir");
   if (denied) return denied;
   const supabase = await getSupabaseServerDataClient();
   const res = await supabase.from("app_heb_factures").select("pdf_path").eq("id", id).maybeSingle();

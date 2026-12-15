@@ -1,5 +1,6 @@
 import { V3LayoutClient } from "@/v3/components/V3LayoutClient";
 import { v3GetRole, v3GetUser } from "@/v3/lib/session.server";
+import { v3GetAcces } from "@/v3/lib/acces.server";
 import "@/v3/styles.css";
 
 export const dynamic = "force-dynamic";
@@ -26,9 +27,9 @@ export const metadata = {
 };
 
 export default async function V3RootLayout({ children }: { children: React.ReactNode }) {
-  const [initialUser, role] = await Promise.all([v3GetUser(), v3GetRole()]);
+  const [initialUser, role, acces] = await Promise.all([v3GetUser(), v3GetRole(), v3GetAcces()]);
   return (
-    <V3LayoutClient initialUser={initialUser} role={role}>
+    <V3LayoutClient initialUser={initialUser} role={role} acces={initialUser ? { proprietaire: acces.proprietaire, perms: acces.perms } : null}>
       {children}
     </V3LayoutClient>
   );

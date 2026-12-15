@@ -1,4 +1,5 @@
 import type { V3Role } from "./roles";
+import { v3PerimetreClient, v3PeutClient, type V3AccesClient } from "./modules";
 
 export type V3NavItem = {
   href: string;
@@ -41,4 +42,26 @@ export function v3HomeForRole(role: V3Role): string {
   if (role === "admin" || role === "coach") return PROGRAMME.href;
   if (role === "traiteur") return SCAN.href;
   return AUJOURDHUI.href;
+}
+
+/** Menu construit uniquement à partir des permissions : une rubrique non autorisée n'apparaît pas. */
+export function v3NavFromAcces(acces: V3AccesClient): V3NavItem[] {
+  const peut = (c: string) => v3PeutClient(acces, c, "acces");
+  const perso = (c: string) => v3PerimetreClient(acces, c) === "perso";
+  const items: V3NavItem[] = [];
+  if (peut("effectif")) items.push(PRESENCE);
+  if (peut("programme")) {
+    if (perso("programme")) items.push(AUJOURDHUI, SEMAINE);
+    else items.push(PROGRAMME);
+  }
+  if (peut("terrains")) items.push(TERRAINS);
+  if (peut("stages")) items.push(STAGES);
+  if (peut("performance")) items.push(PERFORMANCE);
+  if (peut("hebergement")) items.push(HEBERGEMENT);
+  if (peut("restauration")) {
+    if (perso("restauration")) items.push(QR);
+    else if (peut("restauration.scan") && !v3PeutClient(acces, "restauration", "modifier")) items.push(SCAN);
+    else items.push(RESTAURATION);
+  }
+  return items;
 }

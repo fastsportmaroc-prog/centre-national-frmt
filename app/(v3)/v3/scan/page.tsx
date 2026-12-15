@@ -1,15 +1,8 @@
-import { redirect } from "next/navigation";
-import { getAuthUserFromServer } from "@/lib/auth/server-session";
 import { V3Empty, V3SchemaNotice } from "@/v3/components/V3Empty";
-import { v3HomeForRole } from "@/v3/lib/nav";
-import { v3RoleFromSession } from "@/v3/lib/roles.server";
+import { v3ExigerModule } from "@/v3/lib/acces.server";
 
 export default async function V3ScanPage() {
-  const user = await getAuthUserFromServer();
-  const role = await v3RoleFromSession(user);
-  if (role !== "traiteur" && role !== "admin") {
-    redirect(v3HomeForRole(role));
-  }
+  await v3ExigerModule("restauration.scan");
 
   return (
     <div>
@@ -18,7 +11,7 @@ export default async function V3ScanPage() {
       <V3SchemaNotice />
       <V3Empty
         title="Scan inactif"
-        text="Le rôle Traiteur vivra dans app_identites (pas d’ALTER sur profiles.role)."
+        text="Le scan des repas arrive dans une prochaine version."
       />
     </div>
   );

@@ -5,16 +5,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { LogoPlaceholder } from "@/components/brand/LogoPlaceholder";
-import { v3NavForRole } from "@/v3/lib/nav";
+import { v3NavForRole, v3NavFromAcces } from "@/v3/lib/nav";
+import { v3PeutClient, type V3AccesClient } from "@/v3/lib/modules";
 import { V3_ROLE_LABELS, type V3Role } from "@/v3/lib/roles";
 import { v3EstProprietaire } from "@/v3/lib/admins";
 import { NotificationBell } from "./NotificationBell";
 import { PushToggle } from "./PushToggle";
 
-export function V3Shell({ children, role }: { children: React.ReactNode; role: V3Role }) {
+export function V3Shell({ children, role, acces }: { children: React.ReactNode; role: V3Role; acces: V3AccesClient | null }) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
-  const items = v3NavForRole(role);
+  const items = acces ? v3NavFromAcces(acces) : v3NavForRole(role);
   const name = user?.fullName || user?.email || "Compte";
   const [pendingHref, setPendingHref] = useState<string | null>(null);
 
@@ -71,7 +72,7 @@ export function V3Shell({ children, role }: { children: React.ReactNode; role: V
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                {role !== "consultation" ? <NotificationBell /> : null}
+                {role !== "consultation" && (!acces || v3PeutClient(acces, "programme")) ? <NotificationBell /> : null}
                 <PushToggle />
                 {v3EstProprietaire(user?.email) ? (
                   <Link href="/v3/parametres" prefetch onClick={() => onNav("/v3/parametres")} className="v3-icon-btn" aria-label="Paramètres" title="Paramètres — comptes et autorisations">
