@@ -153,7 +153,7 @@ export function StagePlanif({ s, joueurs, onClose }: { s: V3Stage; joueurs: Map<
 
   return (
     <div className="v3-panel-backdrop" onClick={onClose}>
-      <div className="v3-sheet" style={{ display: "grid", gridTemplateRows: "auto auto 1fr auto", gap: 8, maxHeight: "94vh", padding: 0, overflow: "hidden" }} onClick={(e) => e.stopPropagation()}>
+      <div className="v3-sheet" style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: "min(92dvh, 92vh)", padding: 0, overflow: "hidden" }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "14px 14px 0" }}>
           <div style={{ minWidth: 0 }}>
             <p className="v3-h1" style={{ margin: 0, fontSize: 17 }}>{etape === "valide" ? "Stage validé" : etape === "recap" ? "Récapitulatif" : "Planification et terrains"}</p>
@@ -173,7 +173,7 @@ export function StagePlanif({ s, joueurs, onClose }: { s: V3Stage; joueurs: Map<
           ))}
         </div>
 
-        <div style={{ overflowY: "auto", padding: "0 14px 10px", display: "grid", gap: 10, alignContent: "start" }}>
+        <div style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", overscrollBehavior: "contain", padding: "0 14px 10px", display: "grid", gap: 10, alignContent: "start" }}>
           {etape !== "edition" ? (
             <Recap
               etape={etape}
@@ -346,7 +346,7 @@ export function StagePlanif({ s, joueurs, onClose }: { s: V3Stage; joueurs: Map<
           ) : null}
         </div>
 
-        <div style={{ borderTop: `1px solid ${LINE}`, padding: 10, display: "grid", gap: 6, background: "#fff" }}>
+        <div style={{ flex: "0 0 auto", borderTop: `1px solid ${LINE}`, padding: 10, display: "grid", gap: 6, background: "#fff" }}>
           {res && !res.ok ? (
             <div style={{ fontSize: 12.5, borderRadius: 8, padding: "6px 10px", background: "#fdeeee", color: ROUGE, maxHeight: 140, overflowY: "auto" }}>
               <strong>{res.error}</strong>

@@ -62,7 +62,7 @@ const nbRubriques = (perms: V3PermMap, proprietaire = false) =>
 function Feuille({ titre: t, sous, onClose, children, pied }: { titre: string; sous?: string; onClose: () => void; children: React.ReactNode; pied?: React.ReactNode }) {
   return (
     <div className="v3-panel-backdrop" onClick={onClose}>
-      <div className="v3-sheet" style={{ display: "grid", gridTemplateRows: "auto 1fr auto", gap: 10, maxHeight: "92vh", padding: 0, overflow: "hidden" }} onClick={(e) => e.stopPropagation()}>
+      <div className="v3-sheet" style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: "min(92dvh, 92vh)", padding: 0, overflow: "hidden" }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "14px 14px 0" }}>
           <div style={{ minWidth: 0 }}>
             <p className="v3-h1" style={{ margin: 0, fontSize: 18, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t}</p>
@@ -70,8 +70,8 @@ function Feuille({ titre: t, sous, onClose, children, pied }: { titre: string; s
           </div>
           <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={onClose}>Fermer</button>
         </div>
-        <div style={{ overflowY: "auto", padding: "0 14px 8px", display: "grid", gap: 12, alignContent: "start" }}>{children}</div>
-        {pied ? <div style={{ borderTop: `1px solid ${LINE}`, padding: 10, background: "#fff" }}>{pied}</div> : null}
+        <div style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", overscrollBehavior: "contain", padding: "0 14px 8px", display: "grid", gap: 12, alignContent: "start" }}>{children}</div>
+        {pied ? <div style={{ flex: "0 0 auto", borderTop: `1px solid ${LINE}`, padding: 10, background: "#fff" }}>{pied}</div> : null}
       </div>
     </div>
   );
