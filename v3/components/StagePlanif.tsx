@@ -3,9 +3,13 @@
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { appliquerPlanifAction, chargerPlanifAction, disponibiliteAction, type V3PlanifContexte } from "@/v3/lib/stage-planif-actions";
+import { V3_COURTS_TENNIS } from "@/v3/lib/lieux";
 import {
   V3_PLANIF_VIDE,
   v3BesoinTerrains,
+  v3GenererSeances,
+  v3HeureMinutes,
+  v3MinutesHeure,
   v3JoursEntre,
   v3NouvelId,
   type V3CreneauDispo,
@@ -44,6 +48,7 @@ export function StagePlanif({ s, joueurs, onClose }: { s: V3Stage; joueurs: Map<
   const [dispo, setDispo] = useState<V3CreneauDispo[]>([]);
   const [chargeDispo, setChargeDispo] = useState(false);
   const [res, setRes] = useState<V3PlanifResult | null>(null);
+  const [etape, setEtape] = useState<"edition" | "recap" | "valide">("edition");
   const [pending, start] = useTransition();
   const dates = useMemo(() => v3JoursEntre(s.dateDebut, s.dateFin), [s.dateDebut, s.dateFin]);
   const participants = useMemo(() => s.participants.map((p) => p.joueurId), [s.participants]);
@@ -122,9 +127,26 @@ export function StagePlanif({ s, joueurs, onClose }: { s: V3Stage; joueurs: Map<
     start(async () => {
       const r = await appliquerPlanifAction(s.id, planif);
       setRes(r);
-      if (r.ok) router.refresh();
+      if (r.ok) {
+        setEtape("valide");
+        router.refresh();
+      }
     });
   }
+
+  // Récapitulatif : exactement les séances qui seront créées (une par terrain).
+  const nomTerrain = (id: string | null) => (id ? V3_COURTS_TENNIS.find((t) => t.id === id)?.nom ?? "Terrain" : "Sans terrain");
+  const nomCoach = (id: string | null) => (id ? coachs.find((c) => c.id === id)?.nom ?? "" : "");
+  const nomAxe = (id: string) => { const a = ctx?.axes.find((x) => x.id === id); return a ? `${a.emoji} ${a.nom}` : ""; };
+  const recap = useMemo(() => {
+    const seances = v3GenererSeances({ planif, dates: joursPlanifiesMemo(dates, planif), participants, intitule: s.intitule });
+    const parJour = new Map<string, typeof seances>();
+    for (const x of seances) parJour.set(x.date, [...(parJour.get(x.date) ?? []), x]);
+    const manques = joursPlanifiesMemo(dates, planif).flatMap((d) =>
+      (planif.jours[d] ?? []).filter((c) => c.terrains.length < besoin(c)).map((c) => `${jourFr(d)} ${c.debut} : ${c.terrains.length}/${besoin(c)} terrain(s)`)
+    );
+    return { parJour: [...parJour.entries()].sort(([a], [b]) => a.localeCompare(b)), total: seances.length, manques };
+  }, [planif, dates, participants, s.intitule, besoin]);
 
   const joursPlanifies = dates.filter((d) => planif.jours[d]?.length);
   const totalSeances = joursPlanifies.reduce((n, d) => n + (planif.jours[d] ?? []).reduce((m, c) => m + Math.max(1, c.terrains.length), 0), 0);
@@ -134,7 +156,7 @@ export function StagePlanif({ s, joueurs, onClose }: { s: V3Stage; joueurs: Map<
       <div className="v3-sheet" style={{ display: "grid", gridTemplateRows: "auto auto 1fr auto", gap: 8, maxHeight: "94vh", padding: 0, overflow: "hidden" }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "14px 14px 0" }}>
           <div style={{ minWidth: 0 }}>
-            <p className="v3-h1" style={{ margin: 0, fontSize: 17 }}>Planification et terrains</p>
+            <p className="v3-h1" style={{ margin: 0, fontSize: 17 }}>{etape === "valide" ? "Stage validé" : etape === "recap" ? "Récapitulatif" : "Planification et terrains"}</p>
             <p style={{ margin: 0, fontSize: 12, color: MUTED, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {s.intitule}{s.categorie ? ` · ${s.categorie}` : ""} · {participants.length} joueur{participants.length > 1 ? "s" : ""} · {coachs.length} entraîneur{coachs.length > 1 ? "s" : ""}
             </p>
@@ -142,7 +164,7 @@ export function StagePlanif({ s, joueurs, onClose }: { s: V3Stage; joueurs: Map<
           <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={onClose}>Fermer</button>
         </div>
 
-        <div style={{ display: "flex", gap: 6, overflowX: "auto", padding: "0 14px 4px", scrollbarWidth: "none" }}>
+        <div style={{ display: etape === "edition" ? "flex" : "none", gap: 6, overflowX: "auto", padding: "0 14px 4px", scrollbarWidth: "none" }}>
           <button type="button" onClick={() => setVue("type")} style={onglet(vue === "type")}>Journée type</button>
           {dates.map((d) => (
             <button key={d} type="button" onClick={() => setVue(d)} style={onglet(vue === d)}>
@@ -152,10 +174,25 @@ export function StagePlanif({ s, joueurs, onClose }: { s: V3Stage; joueurs: Map<
         </div>
 
         <div style={{ overflowY: "auto", padding: "0 14px 10px", display: "grid", gap: 10, alignContent: "start" }}>
-          {!ctx ? <p style={{ fontSize: 13, color: MUTED }}>Chargement…</p> : null}
-          {ctx && !participants.length ? <p style={{ fontSize: 12.5, color: "#b45309", background: "#fff7ed", borderRadius: 8, padding: "6px 10px", margin: 0 }}>Ajoutez d'abord les participants du stage (Modifier) : ils seront répartis automatiquement sur les terrains.</p> : null}
+          {etape !== "edition" ? (
+            <Recap
+              etape={etape}
+              intitule={s.intitule}
+              categorie={s.categorie}
+              nbJoueurs={participants.length}
+              jours={recap.parJour}
+              manques={recap.manques}
+              nomTerrain={nomTerrain}
+              nomCoach={nomCoach}
+              nomAxe={nomAxe}
+              nomJoueur={(id) => { const j = joueurs.get(id); return j ? `${j.prenom} ${j.nom}` : "Joueur"; }}
+              avertissements={etape === "valide" ? res?.avertissements ?? [] : []}
+            />
+          ) : null}
+          {etape === "edition" && !ctx ? <p style={{ fontSize: 13, color: MUTED }}>Chargement…</p> : null}
+          {etape === "edition" && ctx && !participants.length ? <p style={{ fontSize: 12.5, color: "#b45309", background: "#fff7ed", borderRadius: 8, padding: "6px 10px", margin: 0 }}>Ajoutez d'abord les participants du stage (Modifier) : ils seront répartis automatiquement sur les terrains.</p> : null}
 
-          {ctx ? (
+          {etape === "edition" && ctx ? (
             <section style={{ ...card, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 13 }}>
               Joueurs par terrain
               <input className="v3-input" type="number" min={1} max={8} style={{ width: 70 }} value={planif.joueursParTerrain}
@@ -164,18 +201,18 @@ export function StagePlanif({ s, joueurs, onClose }: { s: V3Stage; joueurs: Map<
             </section>
           ) : null}
 
-          {ctx && vue === "type" ? (
+          {etape === "edition" && ctx && vue === "type" ? (
             <p style={{ margin: 0, fontSize: 12, color: MUTED }}>Définissez une journée type, puis appliquez-la aux dates voulues. Chaque journée reste ensuite modifiable.</p>
           ) : null}
 
-          {ctx && vue !== "type" && !creneauxVue.length ? (
+          {etape === "edition" && ctx && vue !== "type" && !creneauxVue.length ? (
             <section style={{ ...card, textAlign: "center", fontSize: 13, color: MUTED }}>
               Aucune séance ce jour.{" "}
               <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={() => setCreneaux(planif.type.map((c) => ({ ...c, id: v3NouvelId(), terrains: [] })))}>Copier la journée type</button>
             </section>
           ) : null}
 
-          {ctx ? creneauxVue.map((c, idx) => {
+          {etape === "edition" && ctx ? creneauxVue.map((c, idx) => {
             const d = dispo.find((x) => x.creneauId === c.id);
             const b = besoin(c);
             const manque = vue !== "type" && c.terrains.length < b;
@@ -260,11 +297,11 @@ export function StagePlanif({ s, joueurs, onClose }: { s: V3Stage; joueurs: Map<
             );
           }) : null}
 
-          {ctx ? (
+          {etape === "edition" && ctx ? (
             <button type="button" className="v3-btn v3-btn-ghost" onClick={() => setCreneaux([...creneauxVue, nouveauCreneau(axeTennis, creneauxVue.length ? "15:00" : "09:00")])}>+ Ajouter une séance</button>
           ) : null}
 
-          {ctx && vue !== "type" ? (
+          {etape === "edition" && ctx && vue !== "type" ? (
             <section style={{ ...card, display: "grid", gap: 6, background: "#f8faf9" }}>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" disabled={!dispo.length} onClick={attribuerAuto}>Attribuer les terrains automatiquement</button>
@@ -292,7 +329,7 @@ export function StagePlanif({ s, joueurs, onClose }: { s: V3Stage; joueurs: Map<
             </section>
           ) : null}
 
-          {ctx && vue === "type" ? (
+          {etape === "edition" && ctx && vue === "type" ? (
             <section style={{ ...card, display: "grid", gap: 8 }}>
               <p style={titre}>Appliquer la journée type à</p>
               <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
@@ -310,19 +347,124 @@ export function StagePlanif({ s, joueurs, onClose }: { s: V3Stage; joueurs: Map<
         </div>
 
         <div style={{ borderTop: `1px solid ${LINE}`, padding: 10, display: "grid", gap: 6, background: "#fff" }}>
-          {res ? (
-            <div style={{ fontSize: 12.5, borderRadius: 8, padding: "6px 10px", background: res.ok ? "#eef7f1" : "#fdeeee", color: res.ok ? VERT : ROUGE, maxHeight: 140, overflowY: "auto" }}>
-              <strong>{res.ok ? `${res.seances ?? 0} séance(s) enregistrée(s) dans le Programme et les Terrains.` : res.error}</strong>
+          {res && !res.ok ? (
+            <div style={{ fontSize: 12.5, borderRadius: 8, padding: "6px 10px", background: "#fdeeee", color: ROUGE, maxHeight: 140, overflowY: "auto" }}>
+              <strong>{res.error}</strong>
               {(res.conflits ?? []).map((x, i) => <div key={`c${i}`}>• {x}</div>)}
-              {(res.avertissements ?? []).length ? <div style={{ color: "#92400e", marginTop: 4 }}>{(res.avertissements ?? []).map((x, i) => <div key={`a${i}`}>⚠ {x}</div>)}</div> : null}
             </div>
           ) : null}
-          <button type="button" className="v3-btn v3-btn-primary" disabled={pending || !ctx} onClick={valider}>
-            {pending ? "Vérification et enregistrement…" : `Valider la planification (${joursPlanifies.length} jour${joursPlanifies.length > 1 ? "s" : ""}, ${totalSeances} séance${totalSeances > 1 ? "s" : ""})`}
-          </button>
-          <p style={{ margin: 0, fontSize: 11, color: MUTED, textAlign: "center" }}>Chaque terrain attribué crée une séance dans le Programme. Aucune double réservation possible.</p>
+          {etape === "edition" ? (
+            <>
+              <button type="button" className="v3-btn v3-btn-primary" disabled={!ctx || !totalSeances} onClick={() => { setRes(null); setEtape("recap"); }}>
+                Vérifier avant validation ({joursPlanifies.length} jour{joursPlanifies.length > 1 ? "s" : ""}, {totalSeances} séance{totalSeances > 1 ? "s" : ""}) →
+              </button>
+              <p style={{ margin: 0, fontSize: 11, color: MUTED, textAlign: "center" }}>Vous verrez le récapitulatif des séances, horaires et courts avant d'enregistrer.</p>
+            </>
+          ) : etape === "recap" ? (
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1.6fr", gap: 8 }}>
+              <button type="button" className="v3-btn v3-btn-ghost" disabled={pending} onClick={() => setEtape("edition")}>← Modifier</button>
+              <button type="button" className="v3-btn v3-btn-primary" disabled={pending} onClick={valider}>
+                {pending ? "Vérification et enregistrement…" : "✓ Confirmer et valider le stage"}
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <a className="v3-btn v3-btn-ghost" style={{ textAlign: "center" }} href={`/v3/programme?date=${recap.parJour[0]?.[0] ?? s.dateDebut}`}>Voir le Programme</a>
+              <a className="v3-btn v3-btn-ghost" style={{ textAlign: "center" }} href={`/v3/terrains?date=${recap.parJour[0]?.[0] ?? s.dateDebut}`}>Voir les Terrains</a>
+              <button type="button" className="v3-btn v3-btn-ghost" onClick={() => { setRes(null); setEtape("edition"); }}>Modifier la planification</button>
+              <button type="button" className="v3-btn v3-btn-primary" onClick={onClose}>Terminer</button>
+            </div>
+          )}
         </div>
       </div>
+    </div>
+  );
+}
+
+function joursPlanifiesMemo(dates: string[], planif: V3Planif): string[] {
+  return dates.filter((d) => planif.jours[d]?.length);
+}
+
+function Recap(props: {
+  etape: "recap" | "valide";
+  intitule: string;
+  categorie: string | null;
+  nbJoueurs: number;
+  jours: [string, ReturnType<typeof v3GenererSeances>][];
+  manques: string[];
+  nomTerrain: (id: string | null) => string;
+  nomCoach: (id: string | null) => string;
+  nomAxe: (id: string) => string;
+  nomJoueur: (id: string) => string;
+  avertissements: string[];
+}) {
+  const total = props.jours.reduce((n, [, l]) => n + l.length, 0);
+  const terrains = new Set(props.jours.flatMap(([, l]) => l.map((x) => x.terrain).filter(Boolean)));
+  return (
+    <div style={{ display: "grid", gap: 10 }}>
+      {props.etape === "valide" ? (
+        <section style={{ background: "#e7f6ec", border: "1.5px solid #86d19f", borderRadius: 12, padding: 12, textAlign: "center" }}>
+          <p style={{ margin: 0, fontSize: 28 }}>✅</p>
+          <p style={{ margin: "2px 0 0", fontWeight: 800, fontSize: 17, color: VERT }}>Stage validé</p>
+          <p style={{ margin: "2px 0 0", fontSize: 12.5, color: "#14532d" }}>
+            {total} séance{total > 1 ? "s" : ""} ajoutée{total > 1 ? "s" : ""} au Programme du jour · {terrains.size} court{terrains.size > 1 ? "s" : ""} réservé{terrains.size > 1 ? "s" : ""}
+          </p>
+        </section>
+      ) : (
+        <section style={{ background: "#fffaf0", border: "1.5px solid #e8b84a", borderRadius: 12, padding: 10 }}>
+          <p style={{ margin: 0, fontWeight: 800, fontSize: 15 }}>Récapitulatif avant validation</p>
+          <p style={{ margin: "2px 0 0", fontSize: 12.5, color: MUTED }}>Vérifiez les séances, horaires et courts. Rien n'est enregistré tant que vous n'avez pas confirmé.</p>
+        </section>
+      )}
+
+      <section style={{ ...card, display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6, textAlign: "center" }}>
+        {[["Jours", props.jours.length], ["Séances", total], ["Courts", terrains.size], ["Joueurs", props.nbJoueurs]].map(([l, v]) => (
+          <div key={String(l)}><p style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>{v}</p><p style={{ margin: 0, fontSize: 11, color: MUTED }}>{l}</p></div>
+        ))}
+      </section>
+      <p style={{ margin: 0, fontSize: 13, fontWeight: 700 }}>🏆 {props.intitule}{props.categorie ? ` · ${props.categorie}` : ""}</p>
+
+      {props.manques.length ? (
+        <section style={{ background: "#fff7ed", border: "1px solid #f5b65b", borderRadius: 10, padding: "8px 10px", fontSize: 12.5, color: "#92400e" }}>
+          <strong>Terrains manquants</strong>
+          {props.manques.map((m) => <div key={m}>• {m}</div>)}
+        </section>
+      ) : null}
+
+      {props.jours.map(([date, seances]) => {
+        const parCreneau = new Map<string, typeof seances>();
+        for (const x of seances) parCreneau.set(x.creneauId, [...(parCreneau.get(x.creneauId) ?? []), x]);
+        return (
+          <section key={date} style={{ ...card, display: "grid", gap: 8 }}>
+            <p style={{ margin: 0, fontWeight: 800, fontSize: 14, textTransform: "capitalize" }}>{jourFr(date)}</p>
+            {[...parCreneau.values()].sort((a, b) => a[0]!.debut.localeCompare(b[0]!.debut)).map((groupe) => {
+              const x = groupe[0]!;
+              const fin = v3HeureMinutes(v3MinutesHeure(x.debut) + x.duree);
+              const libelle = x.note.includes(" — ") ? x.note.split(" — ").slice(1).join(" — ") : "";
+              return (
+                <div key={x.creneauId} style={{ borderLeft: `3px solid ${VERT}`, paddingLeft: 8, display: "grid", gap: 4 }}>
+                  <p style={{ margin: 0, fontSize: 13.5, fontWeight: 800 }}>
+                    {x.debut} – {fin} <span style={{ fontWeight: 600, color: MUTED }}>· {props.nomAxe(x.axe)}{libelle ? ` · ${libelle}` : ""}</span>
+                  </p>
+                  {groupe.map((g, i) => (
+                    <div key={i} style={{ background: "#f6f8f7", borderRadius: 8, padding: "5px 8px", fontSize: 12.5 }}>
+                      <strong style={{ color: VERT }}>{props.nomTerrain(g.terrain)}</strong>
+                      {[g.coach, g.coach2].filter(Boolean).length ? <span> · 👤 {[g.coach, g.coach2].map((c) => props.nomCoach(c)).filter(Boolean).join(" + ")}</span> : null}
+                      <div style={{ color: MUTED, fontSize: 12 }}>{g.joueurs.length} joueur{g.joueurs.length > 1 ? "s" : ""} : {g.joueurs.map(props.nomJoueur).join(", ") || "—"}</div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </section>
+        );
+      })}
+
+      {props.avertissements.length ? (
+        <section style={{ background: "#fff7ed", borderRadius: 10, padding: "8px 10px", fontSize: 12.5, color: "#92400e" }}>
+          {props.avertissements.map((a) => <div key={a}>⚠ {a}</div>)}
+        </section>
+      ) : null}
     </div>
   );
 }
