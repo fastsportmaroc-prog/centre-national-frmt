@@ -4,10 +4,11 @@ import { loadHebergement } from "@/v3/lib/hebergement.server";
 
 export default async function V3HebergementPage() {
   await v3ExigerModule("hebergement");
-  const [load, canEdit, canFactures] = await Promise.all([
+  const [load, canEdit, canSupprimer, canFactures] = await Promise.all([
     loadHebergement(),
     v3Peut("hebergement", "modifier"),
+    v3Peut("hebergement", "supprimer"),
     v3Peut("hebergement.factures", "voir"),
   ]);
-  return <HebergementView load={load} canEdit={canEdit} canFactures={canFactures} />;
+  return <HebergementView load={load} canEdit={canEdit} canSupprimer={canSupprimer} canFactures={canFactures} />;
 }

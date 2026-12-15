@@ -72,7 +72,17 @@ function StatutPill({ statut }: { statut: V3HebStatutFacture }) {
   return <span className={`heb-pill heb-pill-${statut}`}>{V3_HEB_STATUT_LABELS[statut]}</span>;
 }
 
-export function HebergementView({ load, canEdit, canFactures = canEdit }: { load: V3HebLoad; canEdit: boolean; canFactures?: boolean }) {
+export function HebergementView({
+  load,
+  canEdit,
+  canFactures = canEdit,
+  canSupprimer = canEdit,
+}: {
+  load: V3HebLoad;
+  canEdit: boolean;
+  canFactures?: boolean;
+  canSupprimer?: boolean;
+}) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [onglet, setOnglet] = useState<Onglet>("mensuel");
@@ -524,6 +534,20 @@ export function HebergementView({ load, canEdit, canFactures = canEdit }: { load
                         {s.nbNuitees} n. · {s.typeChambre === "double" ? "Double" : "Indiv."}
                       </span>
                       <span className="heb-strong">{v3Dh(s.montant)}</span>
+                      {canEdit || canSupprimer ? (
+                        <span className="heb-row-actions">
+                          {canEdit ? (
+                            <button type="button" className="v3-btn v3-btn-ghost" onClick={() => setSejourEdit(s)}>
+                              Modifier
+                            </button>
+                          ) : null}
+                          {canSupprimer ? (
+                            <button type="button" className="v3-btn v3-btn-ghost heb-danger" aria-label="Supprimer ce séjour" onClick={() => void supprimerSejour(s)}>
+                              ✕
+                            </button>
+                          ) : null}
+                        </span>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -645,9 +669,11 @@ export function HebergementView({ load, canEdit, canFactures = canEdit }: { load
                         <button type="button" className="v3-btn v3-btn-ghost" onClick={() => setSejourEdit(s)}>
                           Modifier
                         </button>
-                        <button type="button" className="v3-btn v3-btn-ghost heb-danger" onClick={() => void supprimerSejour(s)}>
-                          ✕
-                        </button>
+                        {canSupprimer ? (
+                          <button type="button" className="v3-btn v3-btn-ghost heb-danger" onClick={() => void supprimerSejour(s)}>
+                            ✕
+                          </button>
+                        ) : null}
                       </td>
                     ) : null}
                   </tr>
