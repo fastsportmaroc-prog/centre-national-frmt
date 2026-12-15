@@ -71,7 +71,7 @@ export function V3Shell({ children, role }: { children: React.ReactNode; role: V
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {role !== "consultation" ? <NotificationBell /> : null}
-                {role === "admin" ? <PushToggle /> : null}
+                <PushToggle />
                 <span className="v3-role-pill">{V3_ROLE_LABELS[role]}</span>
                 <button type="button" className="v3-btn v3-btn-ghost md:hidden" onClick={() => void logout()}>
                   Sortir
