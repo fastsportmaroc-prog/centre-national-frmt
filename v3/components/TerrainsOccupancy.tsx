@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { timeToMinutes } from "@/v3/lib/creneau";
 import { v3CreneauAffiche, v3FormatJourLong, v3JourChip, v3ShiftWeek, v3TodayISO, v3WeekDates } from "@/v3/lib/format";
 import { V3_COURTS_TENNIS_IDS } from "@/v3/lib/lieux";
-import type { V3OccupationBloc, V3OccupationJour, V3OccupationSemaine } from "@/v3/lib/occupancy.server";
+import { rafraichirOccupationSemaine } from "@/v3/lib/occupancy-actions";
+import type { V3OccupationBloc, V3OccupationJour, V3OccupationNavigation } from "@/v3/lib/occupancy.server";
 import type { V3ProgrammeLoad, V3SeanceView } from "@/v3/lib/programme-types";
 import {
   V3_OCC_ROW,
@@ -25,12 +26,14 @@ const HIDE_KEY = "v3-terrains-masquer-vides";
 const MODE_KEY = "v3-terrains-mode-jour";
 
 type Props = {
-  data: V3OccupationJour;
-  semaine: V3OccupationSemaine;
+  navigation: V3OccupationNavigation;
+  date: string;
   canEdit: boolean;
   canAddPersonnes?: boolean;
   programme?: V3ProgrammeLoad | null;
 };
+
+const cacheSemaines = new Map<string, V3OccupationNavigation>();
 
 function joueursBloc(bloc: V3OccupationBloc): string {
   const names = bloc.joueursCourts;
@@ -47,18 +50,36 @@ function heatTone(minutes: number): string {
 }
 
 export function TerrainsOccupancy({
-  data,
-  semaine,
+  navigation,
+  date,
   canEdit,
   canAddPersonnes = false,
   programme = null,
 }: Props) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
-  // Jour demandé pendant le chargement : affiché tout de suite (titre, barre des jours).
-  const [cible, setCible] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+  const [pack, setPack] = useState(navigation);
+  const [jour, setJour] = useState(date);
+  const jourRef = useRef(date);
+  const packRef = useRef(navigation);
+  const demande = useRef(0);
+  const [editId, setEditId] = useState<string | null>(null);
+  packRef.current = pack;
+  jourRef.current = jour;
   const today = v3TodayISO();
-  const days = v3WeekDates(data.date);
+  const days = v3WeekDates(jour);
+  const packOk = pack.weekStart === days[0];
+  const data: V3OccupationJour = {
+    date: jour,
+    terrains: pack.terrains,
+    creneaux: [],
+    blocs: packOk ? (pack.parJour[jour] ?? []) : [],
+    joursSemaine: packOk
+      ? pack.joursSemaine
+      : days.map((d) => ({ date: d, count: 0, couleur: null })),
+    taux: 0,
+  };
+  const semaine = packOk ? pack.semaine : { days, terrains: pack.terrains, cells: [] };
   const currentWeek = v3WeekDates(today)[0] === days[0];
   const [vue, setVue] = useState<"jour" | "semaine">("jour");
   const [hideEmpty, setHideEmpty] = useState(false);
@@ -137,19 +158,75 @@ export function TerrainsOccupancy({
   );
 
   useEffect(() => {
-    setCible(null);
-  }, [data.date]);
-
-  function go(date: string) {
-    if (date === data.date && !isPending) return;
-    setCible(date);
-    startTransition(() => {
-      router.push(`/v3/terrains?date=${date}`, { scroll: false });
+    cacheSemaines.set(navigation.weekStart, navigation);
+    setPack((cur) => {
+      const voulu = v3WeekDates(jourRef.current)[0];
+      if (navigation.weekStart !== voulu && cur.weekStart === voulu) return cur;
+      return navigation;
     });
+  }, [navigation]);
+
+  useEffect(() => {
+    let vivant = true;
+    for (const decalage of [-1, 1]) {
+      const cible = v3ShiftWeek(navigation.weekStart, decalage);
+      const week = v3WeekDates(cible)[0]!;
+      if (cacheSemaines.has(week)) continue;
+      void rafraichirOccupationSemaine(cible).then((fresh) => {
+        if (vivant && fresh) cacheSemaines.set(fresh.weekStart, fresh);
+      });
+    }
+    return () => {
+      vivant = false;
+    };
+  }, [navigation.weekStart]);
+
+  useEffect(() => {
+    if (!editId || !programme) return;
+    const seance = programme.seances.find((s) => s.id === editId) ?? null;
+    if (!seance) return;
+    setEditing(seance);
+    setEditId(null);
+  }, [editId, programme]);
+
+  useEffect(() => {
+    function onPop() {
+      const param = new URL(window.location.href).searchParams.get("date");
+      if (param && /^\d{4}-\d{2}-\d{2}$/.test(param) && param !== jourRef.current) go(param);
+    }
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [canEdit]);
+
+  function go(next: string) {
+    const week = v3WeekDates(next)[0]!;
+    if (next === jourRef.current && packRef.current.weekStart === week) return;
+    jourRef.current = next;
+    setJour(next);
+    setDetail(null);
+    if (week !== packRef.current.weekStart) {
+      const id = ++demande.current;
+      const cached = cacheSemaines.get(week);
+      if (cached) {
+        packRef.current = cached;
+        setPack(cached);
+      }
+      void rafraichirOccupationSemaine(next).then((fresh) => {
+        if (!fresh || demande.current !== id) return;
+        if (v3WeekDates(jourRef.current)[0] !== fresh.weekStart) return;
+        cacheSemaines.set(fresh.weekStart, fresh);
+        packRef.current = fresh;
+        setPack(fresh);
+      });
+    }
+    const url = `/v3/terrains?date=${next}`;
+    if (window.location.pathname + window.location.search !== url) {
+      window.history.replaceState(window.history.state, "", url);
+    }
   }
 
-  const jourAffiche = cible ?? data.date;
-  const chargement = isPending && cible !== null;
+  const jourAffiche = jour;
+  const chargement = !packOk;
 
   function shiftDay(delta: number) {
     const [y, m, d] = jourAffiche.split("-").map(Number);
@@ -191,7 +268,7 @@ export function TerrainsOccupancy({
       {chargement ? (
         <div className="v3-occ-loading" role="status">
           <span className="v3-occ-spinner" aria-hidden="true" />
-          Chargement du {v3FormatJourLong(cible!)}…
+          Chargement du {v3FormatJourLong(jour)}…
         </div>
       ) : null}
       <div className="v3-vue-toggle v3-occ-vue" role="group" aria-label="Vue">
@@ -338,9 +415,9 @@ export function TerrainsOccupancy({
           Aujourd&apos;hui
         </button>
       ) : null}
-      <ProgrammeDayStrip days={days} selectedDay={jourAffiche} seances={stripSeances} onSelect={go} />
+      <ProgrammeDayStrip days={days} selectedDay={jourAffiche} seances={stripSeances} onSelect={go} ancrage="strip" />
 
-      <p className="v3-lead">{v3BandeauOccupation(data.terrains, data.blocs)}</p>
+      {chargement ? null : <p className="v3-lead">{v3BandeauOccupation(data.terrains, data.blocs)}</p>}
       {data.blocs.some((b) => b.stageNom) ? (
         <p className="v3-occ-legende">
           <span className="v3-occ-leg-stage">🏆 Stages : {v3LabelHeures(data.blocs.filter((b) => b.stageNom).reduce((m, b) => m + b.dureeMinutes, 0))}</span>
@@ -374,7 +451,7 @@ export function TerrainsOccupancy({
           title="Aucun terrain"
           text="Aucun lieu V3 lu depuis infrastructures (courts 1 à 5, salle fitness, physique extérieur)."
         />
-      ) : mode === "liste" ? (
+      ) : chargement ? null : mode === "liste" ? (
         blocsListe.length === 0 ? (
           <V3Empty title="Tout est libre" text="Aucune séance ni réservation ce jour-là." />
         ) : (
@@ -558,9 +635,17 @@ export function TerrainsOccupancy({
                 className="v3-btn v3-btn-primary"
                 onClick={() => {
                   const seance = programme.seances.find((s) => s.id === detail.seanceId) ?? null;
-                  if (!seance) return;
-                  setEditing(seance);
+                  const id = detail.seanceId;
                   setDetail(null);
+                  if (seance) {
+                    setEditing(seance);
+                    return;
+                  }
+                  if (!id) return;
+                  setEditId(id);
+                  startTransition(() => {
+                    router.replace(`/v3/terrains?date=${jour}`, { scroll: false });
+                  });
                 }}
               >
                 Modifier la séance

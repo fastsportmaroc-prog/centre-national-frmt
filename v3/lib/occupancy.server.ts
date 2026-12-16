@@ -758,8 +758,20 @@ async function loadJoursSemaineOccupation(dateIso: string): Promise<V3JourSemain
   return empty;
 }
 
-async function loadBlocsOccupationJour(dateIso: string, terrains: V3Terrain[]): Promise<V3OccupationBloc[]> {
-  const blocs: V3OccupationBloc[] = [];
+type V3BlocsPeriode = {
+  parJour: Record<string, V3OccupationBloc[]>;
+  joursSemaine: V3JourSemaine[];
+};
+
+/** Séances et réservations de plusieurs jours, en une lecture (pas un aller-retour par jour). */
+async function loadBlocsOccupationDates(dates: string[], terrains: V3Terrain[]): Promise<V3BlocsPeriode> {
+  const parJour: Record<string, V3OccupationBloc[]> = {};
+  for (const date of dates) parJour[date] = [];
+  const joursSemaine: V3JourSemaine[] = dates.map((date) => ({ date, count: 0, couleur: null }));
+  if (!dates.length) return { parJour, joursSemaine };
+
+  const debut = dates[0]!;
+  const fin = dates[dates.length - 1]!;
   const known = new Set(terrains.map((t) => t.id));
   const clients = await getOccupancyClients();
 
@@ -767,10 +779,13 @@ async function loadBlocsOccupationJour(dateIso: string, terrains: V3Terrain[]): 
     const { data, error } = await supabase
       .from("app_seances")
       .select(
-        "id, programme_id, heure_debut, duree_minutes, axe_id, axe2_id, terrain_id, lieu, coach_id, coach2_id, note, modifiee, annulee, stage_id"
+        "id, programme_id, date_seance, heure_debut, duree_minutes, axe_id, axe2_id, terrain_id, lieu, coach_id, coach2_id, note, modifiee, annulee, stage_id"
       )
-      .eq("date_seance", dateIso)
-      .eq("annulee", false);
+      .gte("date_seance", debut)
+      .lte("date_seance", fin)
+      .eq("annulee", false)
+      .order("date_seance", { ascending: true })
+      .order("heure_debut", { ascending: true });
     if (error) {
       v3LogError("app_seances blocs terrains", error);
       continue;
@@ -835,6 +850,14 @@ async function loadBlocsOccupationJour(dateIso: string, terrains: V3Terrain[]): 
     }
 
     for (const row of rows) {
+      const dateSeance = String(row.date_seance).slice(0, 10);
+      const dest = parJour[dateSeance];
+      const meta = joursSemaine.find((j) => j.date === dateSeance);
+      if (meta) {
+        meta.count += 1;
+        if (!meta.couleur && row.axe_id) meta.couleur = axeById.get(row.axe_id as string)?.couleur ?? null;
+      }
+      if (!dest) continue;
       const axe = row.axe_id ? axeById.get(row.axe_id as string) : undefined;
       const axe2 = row.axe2_id ? axeById.get(row.axe2_id as string) : undefined;
       const ids = joueursBySeance.get(row.id as string) ?? [];
@@ -876,7 +899,7 @@ async function loadBlocsOccupationJour(dateIso: string, terrains: V3Terrain[]): 
       const terrainId = (row.terrain_id as string) ?? "";
       if (terrainId && known.has(terrainId) && terrainId !== V3_KINE_COL_ID) {
         const lieuNom = terrains.find((t) => t.id === terrainId)?.nom ?? null;
-        blocs.push({
+        dest.push({
           ...base,
           id: `${row.id}:${terrainId}`,
           terrainId,
@@ -888,7 +911,7 @@ async function loadBlocsOccupationJour(dateIso: string, terrains: V3Terrain[]): 
         (axe && v3AxeEstKine(axe.cle, axe.nom)) ||
         (axe2 && v3AxeEstKine(axe2.cle, axe2.nom));
       if (kine) {
-        blocs.push({
+        dest.push({
           ...base,
           id: `${row.id}:kine`,
           terrainId: V3_KINE_COL_ID,
@@ -898,44 +921,130 @@ async function loadBlocsOccupationJour(dateIso: string, terrains: V3Terrain[]): 
         });
       }
     }
-    break;
+    const reservations = await lireReservationsPeriode(supabase, debut, dayBounds(fin).dayEnd);
+    for (const date of dates) {
+      const dest = parJour[date];
+      if (!dest) continue;
+      const { dayStart, dayEnd } = dayBounds(date);
+      const borneDebut = new Date(dayStart).getTime();
+      const borneFin = new Date(dayEnd).getTime();
+      for (const resa of reservations) {
+        if (!known.has(resa.infrastructure_id) || resa.infrastructure_id === V3_KINE_COL_ID) continue;
+        const recouvre =
+          new Date(resa.date_debut).getTime() < borneFin && new Date(resa.date_fin).getTime() > borneDebut;
+        if (!recouvre) continue;
+        const { debut: resaDebut, fin: resaFin } = resaRange(date, resa);
+        const jourDebut = new Date(dayStart);
+        const jourFin = new Date(dayEnd);
+        const start = resaDebut < jourDebut ? jourDebut : resaDebut;
+        const end = resaFin > jourFin ? jourFin : resaFin;
+        if (!(start < end)) continue;
+        const dureeMinutes = Math.max(1, Math.round((end.getTime() - start.getTime()) / 60_000));
+        const heureDebut = heureDepuisDate(start);
+        const lieuNom = terrains.find((t) => t.id === resa.infrastructure_id)?.nom ?? null;
+        dest.push({
+          id: `resa:${resa.id}`,
+          kind: "reservation",
+          seanceId: null,
+          terrainId: resa.infrastructure_id,
+          heureDebut,
+          dureeMinutes,
+          couleur: null,
+          joueursCourts: resa.notes ? [resa.notes] : [],
+          joueursComplets: resa.notes ? [resa.notes] : [],
+          coachNom: null,
+          axeLabel: "Réservation",
+          axes: [],
+          horaire: v3CreneauAffiche(heureDebut, dureeMinutes, "–"),
+          lieu: lieuNom,
+          note: resa.notes,
+          statut: null,
+          modifiee: false,
+        });
+      }
+    }
+    return { parJour, joursSemaine };
   }
 
-  const reservations = await loadReservationsJour(dateIso); // mémorisé : déjà lu par loadOccupationJour
-  for (const resa of reservations) {
-    if (!known.has(resa.infrastructure_id) || resa.infrastructure_id === V3_KINE_COL_ID) continue;
-    const { debut, fin } = resaRange(dateIso, resa);
-    const dayStart = new Date(`${dateIso}T00:00:00`);
-    const dayEnd = new Date(dayStart);
-    dayEnd.setDate(dayEnd.getDate() + 1);
-    const start = debut < dayStart ? dayStart : debut;
-    const end = fin > dayEnd ? dayEnd : fin;
-    if (!(start < end)) continue;
-    const dureeMinutes = Math.max(1, Math.round((end.getTime() - start.getTime()) / 60_000));
-    const heureDebut = heureDepuisDate(start);
-    const lieuNom = terrains.find((t) => t.id === resa.infrastructure_id)?.nom ?? null;
-    blocs.push({
-      id: `resa:${resa.id}`,
-      kind: "reservation",
-      seanceId: null,
-      terrainId: resa.infrastructure_id,
-      heureDebut,
-      dureeMinutes,
-      couleur: null,
-      joueursCourts: resa.notes ? [resa.notes] : [],
-      joueursComplets: resa.notes ? [resa.notes] : [],
-      coachNom: null,
-      axeLabel: "Réservation",
-      axes: [],
-      horaire: v3CreneauAffiche(heureDebut, dureeMinutes, "–"),
-      lieu: lieuNom,
-      note: resa.notes,
-      statut: null,
-      modifiee: false,
-    });
-  }
+  return { parJour, joursSemaine };
+}
 
-  return blocs;
+async function lireReservationsPeriode(
+  supabase: SupabaseClient,
+  debutIso: string,
+  finExclusiveIso: string
+): Promise<V3ReservationJour[]> {
+  const withCreneau = await supabase
+    .from("reservations_infrastructure")
+    .select("id, infrastructure_id, date_debut, date_fin, statut, creneau, notes")
+    .neq("statut", "annulee")
+    .lt("date_debut", finExclusiveIso)
+    .gt("date_fin", `${debutIso}T00:00:00`);
+  const result = withCreneau.error
+    ? await supabase
+        .from("reservations_infrastructure")
+        .select("id, infrastructure_id, date_debut, date_fin, statut, notes")
+        .neq("statut", "annulee")
+        .lt("date_debut", finExclusiveIso)
+        .gt("date_fin", `${debutIso}T00:00:00`)
+    : withCreneau;
+  if (result.error) {
+    v3LogError("reservations_infrastructure", result.error);
+    return [];
+  }
+  return (result.data ?? []).map((row) => ({
+    id: row.id as string,
+    infrastructure_id: row.infrastructure_id as string,
+    date_debut: String(row.date_debut),
+    date_fin: String(row.date_fin),
+    statut: String(row.statut ?? ""),
+    creneau: "creneau" in row ? ((row as { creneau?: string | null }).creneau ?? null) : null,
+    notes: (row.notes as string) ?? null,
+  }));
+}
+
+async function loadBlocsOccupationJour(dateIso: string, terrains: V3Terrain[]): Promise<V3OccupationBloc[]> {
+  const { parJour } = await loadBlocsOccupationDates([dateIso], terrains);
+  return parJour[dateIso] ?? [];
+}
+
+export type V3OccupationNavigation = {
+  weekStart: string;
+  days: string[];
+  terrains: V3Terrain[];
+  parJour: Record<string, V3OccupationBloc[]>;
+  joursSemaine: V3JourSemaine[];
+  semaine: V3OccupationSemaine;
+};
+
+/** Une lecture pour les 7 jours : le changement de jour ne refait pas d'appel. */
+export async function loadOccupationNavigation(dateIso: string): Promise<V3OccupationNavigation> {
+  const days = v3WeekDates(dateIso);
+  const lieux = await loadLieuxV3Actifs();
+  const terrains: V3Terrain[] = [
+    ...lieux,
+    { id: V3_KINE_COL_ID, nom: "Kiné", statut: "disponible", surface: null },
+  ];
+  const { parJour, joursSemaine } = await loadBlocsOccupationDates(days, terrains);
+  const cells: V3HeatCell[] = [];
+  for (const date of days) {
+    const blocs = parJour[date] ?? [];
+    for (const terrain of terrains) {
+      cells.push({
+        terrainId: terrain.id,
+        date,
+        minutes: v3HeuresOccupees(blocs.filter((b) => b.terrainId === terrain.id)),
+      });
+    }
+  }
+  return {
+    weekStart: days[0]!,
+    days,
+    terrains,
+    parJour,
+    joursSemaine,
+    semaine: { days, terrains, cells },
+  };
 }
 
 /**

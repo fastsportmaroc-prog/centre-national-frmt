@@ -41,16 +41,12 @@ function initiales(nom: string) {
     .join("");
 }
 
-function Avatar({ p, size = 32 }: { p: V3Presence; size?: number }) {
+function Avatar({ p }: { p: V3Presence }) {
   if (p.photoUrl) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img className="prs-avatar" style={{ width: size, height: size }} src={p.photoUrl} alt="" loading="lazy" />;
+    return <img className="prs-avatar" src={p.photoUrl} alt="" loading="lazy" />;
   }
-  return (
-    <span className={`prs-avatar prs-avatar-txt prs-avatar-${p.type}`} style={{ width: size, height: size, fontSize: size / 2.8 }}>
-      {initiales(p.nom)}
-    </span>
-  );
+  return <span className={`prs-avatar prs-avatar-txt prs-avatar-${p.type}`}>{initiales(p.nom)}</span>;
 }
 
 const VIDE = (type: "joueur" | "staff", date: string): V3PresenceInput => ({

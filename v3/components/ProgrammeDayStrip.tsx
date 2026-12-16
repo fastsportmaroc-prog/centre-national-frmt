@@ -11,15 +11,27 @@ type Props = {
   canEdit?: boolean;
   onSelect: (day: string) => void;
   onAdd?: (day: string) => void;
+  /** « page » aligne le jour dans la fenêtre. « strip » ne fait défiler que la barre. */
+  ancrage?: "page" | "strip";
 };
 
-export function ProgrammeDayStrip({ days, selectedDay, seances, canEdit = false, onSelect, onAdd }: Props) {
+export function ProgrammeDayStrip({ days, selectedDay, seances, canEdit = false, onSelect, onAdd, ancrage = "page" }: Props) {
   const today = v3TodayISO();
   const selectedRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
-    selectedRef.current?.scrollIntoView({ inline: "center", block: "nearest" });
-  }, [selectedDay]);
+    const el = selectedRef.current;
+    if (!el) return;
+    if (ancrage === "strip") {
+      const strip = el.closest(".v3-daystrip");
+      const chip = el.closest(".v3-daychip");
+      if (!(strip instanceof HTMLElement) || !(chip instanceof HTMLElement)) return;
+      const left = chip.offsetLeft - strip.clientWidth / 2 + chip.clientWidth / 2;
+      strip.scrollTo({ left: Math.max(0, left), behavior: "auto" });
+      return;
+    }
+    el.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [selectedDay, ancrage]);
 
   return (
     <div className="v3-daystrip" role="tablist" aria-label="Jours de la semaine">

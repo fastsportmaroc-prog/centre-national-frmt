@@ -1963,10 +1963,44 @@
 .prs-bar.cont-l { border-top-left-radius: 2px; border-bottom-left-radius: 2px; }
 .prs-bar.cont-r { border-top-right-radius: 2px; border-bottom-right-radius: 2px; }
 .prs-bar-txt { color: #fff; font-size: 10px; font-weight: 700; white-space: nowrap; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; }
-.prs-avatar { border-radius: 50%; object-fit: cover; flex: 0 0 auto; background: #e8f5ee; }
+.prs-avatar { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex: 0 0 auto; background: #e8f5ee; font-size: 11px; }
 .prs-avatar-txt { display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
 .prs-avatar-staff { background: #e8f5ee; color: #006233; }
 .prs-avatar-joueur { background: #e0ecff; color: #1d4ed8; }
+
+/* Effectif mobile : nom complet sur 2 ou 3 lignes, barres et 7 jours inchangés. */
+@media (max-width: 899px) {
+  .prs-board { max-width: 100%; }
+  .prs-board-head,
+  .prs-row {
+    grid-template-columns: minmax(0, 46%) minmax(0, 1fr);
+    gap: 6px;
+    align-items: center;
+  }
+  .prs-row-who { gap: 6px; align-items: center; }
+  .prs-avatar { width: 26px; height: 26px; font-size: 9px; }
+  .prs-row-txt strong {
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+    overflow-wrap: break-word;
+  }
+  .prs-row-txt small {
+    font-size: 10.5px;
+    line-height: 1.2;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+    overflow-wrap: break-word;
+  }
+  .prs-board-days { font-size: 9px; }
+  .prs-board-days span { min-width: 0; }
+  .prs-board-days b { font-size: 12px; }
+  .prs-days { gap: 4px; padding: 8px 6px; }
+  .prs-day small { font-size: 9px; }
+}
 .prs-moves { display: grid; grid-template-columns: 1fr; gap: 8px; }
 @media (min-width: 700px) { .prs-moves { grid-template-columns: 1fr 1fr; } }
 .prs-move { background: #fff; border: 1px solid var(--v3-line); border-radius: 16px; padding: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -2149,7 +2183,16 @@
   .v3-topbar-name { font-size: 13px; }
 }
 
-/* Terrains : chargement d'un autre jour */
+/* Terrains : le clic jour ne doit pas attendre le délai tactile du navigateur. */
+.v3-occ .v3-daychip-main,
+.v3-occ .v3-heat-day,
+.v3-occ .v3-heat-cell,
+.v3-occ .v3-icon-btn,
+.v3-occ .v3-today-link {
+  touch-action: manipulation;
+}
+
+/* Terrains : chargement d'une autre semaine (un jour de la semaine déjà chargée ne passe pas ici). */
 .v3-occ-loading {
   position: sticky;
   top: 8px;
@@ -2180,7 +2223,7 @@
 @keyframes v3-occ-spin {
   to { transform: rotate(360deg); }
 }
-.v3-occ[data-pending="true"] > :not(.v3-occ-loading):not(.v3-occ-nav):not(.v3-daystrip):not(.v3-occ-vue) {
+.v3-occ[data-pending="true"] > :not(.v3-occ-loading):not(.v3-occ-nav):not(.v3-daystrip):not(.v3-occ-vue):not(.v3-heat-scroll):not(.v3-today-link) {
   opacity: 0.45;
   pointer-events: none;
   transition: opacity 0.15s ease;
