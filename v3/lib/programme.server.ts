@@ -2,7 +2,7 @@ import "server-only";
 
 import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { v3NomCourt, v3WeekDates } from "./format";
+import { v3NomComplet, v3NomCourt, v3WeekDates } from "./format";
 import { loadCatalogueCoachs, loadCatalogueJoueurs } from "./catalogue.server";
 import { v3NomLieu } from "./lieux";
 import { v3LogError } from "./log";
@@ -157,7 +157,7 @@ async function loadSeancesBetween(params: {
   const terrainNom = new Map((terrains ?? []).map((t) => [t.id as string, t.nom as string]));
   const terrainSurface = new Map((terrains ?? []).map((t) => [t.id as string, (t.surface as string) ?? null]));
   const coachNom = new Map(
-    (coachRowsSeance ?? []).map((c) => [c.id as string, `${c.prenom ?? ""} ${c.nom ?? ""}`.trim()])
+    (coachRowsSeance ?? []).map((c) => [c.id as string, v3NomComplet(c.prenom ?? "", c.nom ?? "")])
   );
   const axeById = new Map(axes.map((a) => [a.id, a]));
 

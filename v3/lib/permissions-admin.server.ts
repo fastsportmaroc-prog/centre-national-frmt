@@ -1,4 +1,5 @@
 import "server-only";
+import { v3NomComplet } from "./format";
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin.server";
 import { v3EstProprietaire } from "./admins";
@@ -61,7 +62,7 @@ export async function loadPermissionsAdmin(): Promise<V3PermAdminLoad> {
     for (const s of (subs.data ?? []) as { user_id: string }[]) nbSubs.set(s.user_id, (nbSubs.get(s.user_id) ?? 0) + 1);
     const digest = new Set(((cfg.data?.digest_emails as string[] | null) ?? []).map((e) => e.toLowerCase()));
     const joueursRows = (jou.data ?? []) as { id: string; prenom: string | null; nom: string | null; email: string | null; categorie_age: string | null }[];
-    const joueurParEmail = new Map(joueursRows.filter((j) => j.email).map((j) => [j.email!.trim().toLowerCase(), `${j.prenom ?? ""} ${j.nom ?? ""}`.trim()]));
+    const joueurParEmail = new Map(joueursRows.filter((j) => j.email).map((j) => [j.email!.trim().toLowerCase(), v3NomComplet(j.prenom, j.nom)]));
 
     const comptes: V3CompteAdmin[] = users.data.users.map((u) => {
       const p = profils.get(u.id);
@@ -107,7 +108,7 @@ export async function loadPermissionsAdmin(): Promise<V3PermAdminLoad> {
       profils: profilsOut,
       journal,
       categories: [...new Set(joueursRows.map((j) => j.categorie_age).filter(Boolean) as string[])].sort(),
-      joueurs: joueursRows.map((j) => ({ id: j.id, nom: `${j.prenom ?? ""} ${j.nom ?? ""}`.trim(), categorie: j.categorie_age })),
+      joueurs: joueursRows.map((j) => ({ id: j.id, nom: v3NomComplet(j.prenom, j.nom), categorie: j.categorie_age })),
     };
   } catch (e) {
     return { ...vide, error: e instanceof Error ? e.message : String(e) };

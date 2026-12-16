@@ -1,3 +1,4 @@
+import { v3NomComplet } from "./format";
 import { v3AxeEstKine } from "./lieux";
 import type { V3SeanceView } from "./programme-types";
 
@@ -57,12 +58,10 @@ function nomsCourts(seances: V3SeanceView[]): Map<string, string> {
     const k = prenomAffiche(j.prenom).toLowerCase();
     parPrenom.set(k, [...(parPrenom.get(k) ?? []), id]);
   }
+  // Noms complets « Prénom NOM » (plus d'abréviation).
   const res = new Map<string, string>();
-  for (const [id, j] of joueurs) {
-    const p = prenomAffiche(j.prenom) || j.nom.trim();
-    const homonymes = (parPrenom.get(p.toLowerCase()) ?? []).length > 1;
-    res.set(id, homonymes && j.nom.trim() ? `${p} ${j.nom.trim().charAt(0).toUpperCase()}` : p);
-  }
+  for (const [id, j] of joueurs) res.set(id, v3NomComplet(j.prenom, j.nom));
+  void parPrenom;
   return res;
 }
 

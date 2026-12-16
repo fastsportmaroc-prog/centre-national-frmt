@@ -1,4 +1,5 @@
 import "server-only";
+import { v3NomComplet, v3NomLibre } from "./format";
 
 import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -15,7 +16,7 @@ import type {
 } from "./stages-types";
 
 const nom = (p: { prenom?: unknown; nom?: unknown } | null | undefined) =>
-  p ? `${String(p.prenom ?? "").trim()} ${String(p.nom ?? "").trim()}`.trim() : "";
+  p ? v3NomComplet(String(p.prenom ?? ""), String(p.nom ?? "")) : "";
 
 /** Lecture admin (RLS app_is_admin). Les agrégats viennent des modules existants. */
 export async function loadStages(): Promise<V3StagesLoad> {
@@ -77,7 +78,7 @@ export async function loadStages(): Promise<V3StagesLoad> {
         .filter((s) => s.stage_id === id)
         .map((s) => ({
           entraineurId: (s.entraineur_id as string) ?? null,
-          nom: s.entraineur_id ? nom(s.entraineurs as unknown as { prenom: string; nom: string }) : String(s.nom_libre ?? ""),
+          nom: s.entraineur_id ? nom(s.entraineurs as unknown as { prenom: string; nom: string }) : v3NomLibre(String(s.nom_libre ?? "")),
           role: s.role as V3StaffRole,
         })),
       seances: sea.length,

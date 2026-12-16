@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation";
 import { appliquerPlanifAction, chargerPlanifAction, disponibiliteAction, type V3PlanifContexte } from "@/v3/lib/stage-planif-actions";
 import { V3_COURTS_TENNIS } from "@/v3/lib/lieux";
+import { v3NomComplet } from "@/v3/lib/format";
 import {
   V3_PLANIF_VIDE,
   v3BesoinTerrains,
@@ -185,7 +186,7 @@ export function StagePlanif({ s, joueurs, onClose }: { s: V3Stage; joueurs: Map<
               nomTerrain={nomTerrain}
               nomCoach={nomCoach}
               nomAxe={nomAxe}
-              nomJoueur={(id) => { const j = joueurs.get(id); return j ? `${j.prenom} ${j.nom}` : "Joueur"; }}
+              nomJoueur={(id) => { const j = joueurs.get(id); return j ? v3NomComplet(j.prenom, j.nom) : "Joueur"; }}
               avertissements={etape === "valide" ? res?.avertissements ?? [] : []}
             />
           ) : null}
@@ -246,7 +247,7 @@ export function StagePlanif({ s, joueurs, onClose }: { s: V3Stage; joueurs: Map<
                     {participants.map((id) => {
                       const on = c.joueurIds!.includes(id);
                       const j = joueurs.get(id);
-                      return <button key={id} type="button" style={chip(on, true)} onClick={() => maj({ joueurIds: on ? c.joueurIds!.filter((x) => x !== id) : [...c.joueurIds!, id] })}>{j ? `${j.prenom} ${j.nom}` : "Joueur"}</button>;
+                      return <button key={id} type="button" style={chip(on, true)} onClick={() => maj({ joueurIds: on ? c.joueurIds!.filter((x) => x !== id) : [...c.joueurIds!, id] })}>{j ? v3NomComplet(j.prenom, j.nom) : "Joueur"}</button>;
                     })}
                   </div>
                 ) : null}
@@ -381,6 +382,12 @@ export function StagePlanif({ s, joueurs, onClose }: { s: V3Stage; joueurs: Map<
   );
 }
 
+/** « Samedi 19 décembre » : majuscule uniquement en début de libellé. */
+function jourLong(d: string): string {
+  const t = new Date(`${d}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 function joursPlanifiesMemo(dates: string[], planif: V3Planif): string[] {
   return dates.filter((d) => planif.jours[d]?.length);
 }
@@ -436,7 +443,7 @@ function Recap(props: {
         for (const x of seances) parCreneau.set(x.creneauId, [...(parCreneau.get(x.creneauId) ?? []), x]);
         return (
           <section key={date} style={{ ...card, display: "grid", gap: 8 }}>
-            <p style={{ margin: 0, fontWeight: 800, fontSize: 14, textTransform: "capitalize" }}>{jourFr(date)}</p>
+            <p style={{ margin: 0, fontWeight: 800, fontSize: 14 }}>{jourLong(date)}</p>
             {[...parCreneau.values()].sort((a, b) => a[0]!.debut.localeCompare(b[0]!.debut)).map((groupe) => {
               const x = groupe[0]!;
               const fin = v3HeureMinutes(v3MinutesHeure(x.debut) + x.duree);

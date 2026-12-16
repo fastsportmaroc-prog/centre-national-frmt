@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { v3CreneauAffiche } from "@/v3/lib/format";
+import { v3CreneauAffiche, v3NomComplet } from "@/v3/lib/format";
 import type { V3SeanceView } from "@/v3/lib/programme-types";
 
 type Props = {
@@ -15,11 +15,7 @@ type Props = {
 
 /** « Reda EL AOUNI » : prénom en casse normale, nom en majuscules. */
 function nomComplet(prenom: string, nom: string): string {
-  const p = prenom
-    .trim()
-    .toLowerCase()
-    .replace(/(^|[\s-])(\p{L})/gu, (_m, sep: string, c: string) => sep + c.toUpperCase());
-  return `${p} ${nom.trim().toUpperCase()}`.trim() || "—";
+  return v3NomComplet(prenom, nom);
 }
 
 export function SeanceCard({ s, canEdit, compact, suivi, onOpen, onMenu }: Props) {

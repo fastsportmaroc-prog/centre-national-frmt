@@ -15,17 +15,45 @@ function titleCaseWord(raw: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
 
-/** Affichage carte : « Reda E. » */
-export function v3NomCourt(prenom: string, nom: string): string {
-  const p = titleCaseWord(prenom);
-  const initial = nom.trim().charAt(0);
-  if (!p && !initial) return "—";
-  if (!initial) return p;
-  return `${p} ${initial.toUpperCase()}.`;
+/** Prénom en casse professionnelle : « jean-pierre » → « Jean-Pierre », « EL MEHDI » → « El Mehdi ». */
+export function v3Prenom(prenom: string | null | undefined): string {
+  return String(prenom ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase()
+    .replace(/(^|[\s'’-])(\p{L})/gu, (_m, sep: string, c: string) => sep + c.toUpperCase());
 }
 
-export function v3NomComplet(prenom: string, nom: string): string {
-  return `${prenom} ${nom}`.trim() || "—";
+/** Nom de famille en majuscules : « el aouni » → « EL AOUNI ». */
+export function v3NomFamille(nom: string | null | undefined): string {
+  return String(nom ?? "").trim().replace(/\s+/g, " ").toUpperCase();
+}
+
+/** Format officiel de l'application : « Prénom NOM », toujours complet. */
+export function v3NomComplet(prenom: string | null | undefined, nom: string | null | undefined): string {
+  return `${v3Prenom(prenom)} ${v3NomFamille(nom)}`.trim() || "—";
+}
+
+/** Conservé pour compatibilité : affiche désormais le nom complet (plus d'abréviation). */
+export function v3NomCourt(prenom: string, nom: string): string {
+  return v3NomComplet(prenom, nom);
+}
+
+/**
+ * Nom saisi en une seule zone (nom libre) : mots déjà en majuscules = nom de famille,
+ * sinon premier mot = prénom et le reste = NOM.
+ */
+export function v3NomLibre(complet: string | null | undefined): string {
+  const mots = String(complet ?? "").trim().split(/\s+/).filter(Boolean);
+  if (!mots.length) return "";
+  const estMaj = (m: string) => m === m.toUpperCase() && m !== m.toLowerCase();
+  const mixte = mots.some(estMaj) && mots.some((m) => !estMaj(m));
+  if (mixte) {
+    const prenoms = mots.filter((m) => !estMaj(m));
+    const noms = mots.filter(estMaj);
+    return v3NomComplet(prenoms.join(" "), noms.join(" "));
+  }
+  return v3NomComplet(mots[0]!, mots.slice(1).join(" "));
 }
 
 export function v3HeureInput(raw: string): string {

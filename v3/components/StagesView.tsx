@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useAcces, usePeut } from "./AccesProvider";
+import { v3NomComplet } from "@/v3/lib/format";
 import { StagePlanif } from "./StagePlanif";
 import { v3PeutClient } from "@/v3/lib/modules";
 import { saveStageAction, statutParticipationAction, supprimerStageAction, type V3StageInput } from "@/v3/lib/stages-actions";
@@ -65,7 +66,9 @@ const badge = (bg: string, fg: string): React.CSSProperties => ({
 const sectionTitre: React.CSSProperties = { margin: "0 0 8px", fontSize: 12, fontWeight: 800, letterSpacing: ".04em", textTransform: "uppercase", color: MUTED };
 const row: React.CSSProperties = { display: "flex", alignItems: "center", gap: 8, padding: "8px 2px", borderBottom: `1px solid ${LINE}`, background: "none", width: "100%", textAlign: "left", cursor: "pointer", border: 0, borderBlockEnd: `1px solid ${LINE}` };
 const STATUT_POINT: Record<string, string> = { realise: VERT, programme: "#2563eb", annule: ROUGE, reporte: "#d97706" };
-const nomJ = (j?: V3StageJoueur) => (j ? `${j.prenom} ${j.nom}`.trim() : "—");
+/** Majuscule en début de libellé uniquement (écriture française). */
+const maj = (t: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
+const nomJ = (j?: V3StageJoueur) => (j ? v3NomComplet(j.prenom, j.nom) : "—");
 const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const nf = (n: number) => n.toLocaleString("fr-FR");
 
@@ -199,7 +202,7 @@ export function StagesView({ load, today }: { load: V3StagesLoad; today: string 
         {navigable ? (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <button type="button" className="v3-icon-btn" aria-label="Période précédente" onClick={() => setOffset((o) => o - 1)}>‹</button>
-            <strong style={{ fontSize: 14, textTransform: "capitalize" }}>{v3LibellePeriode(periode, bornes)}</strong>
+            <strong style={{ fontSize: 14 }}>{maj(v3LibellePeriode(periode, bornes))}</strong>
             <button type="button" className="v3-icon-btn" aria-label="Période suivante" onClick={() => setOffset((o) => o + 1)}>›</button>
           </div>
         ) : periode === "perso" ? (
@@ -399,7 +402,7 @@ function Calendrier({ stages, today, onOpen }: { stages: V3Stage[]; today: strin
         const duMois = stages.filter((s) => s.dateDebut.slice(0, 7) <= m && s.dateFin.slice(0, 7) >= m);
         return (
           <section key={m} style={card}>
-            <p style={{ ...sectionTitre, textTransform: "capitalize" }}>
+            <p style={sectionTitre}>
               {new Date(`${m}-15T12:00:00Z`).toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" })} · {duMois.length} stage{duMois.length > 1 ? "s" : ""}
             </p>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 3 }}>
@@ -744,7 +747,7 @@ function Rapports({ stages, periodeLabel, joueurs, coachNoms, onClose }: { stage
   }
   return (
     <Feuille titre="Rapports pour la direction" onClose={onClose}>
-      <p style={{ margin: 0, fontSize: 13, color: MUTED }}>Période : <strong style={{ color: "#111827", textTransform: "capitalize" }}>{periodeLabel}</strong>. Le rapport s'ouvre prêt à imprimer : choisissez « Enregistrer en PDF ». Pour un bilan hebdomadaire, mensuel, semestriel ou annuel, choisissez d'abord la période.</p>
+      <p style={{ margin: 0, fontSize: 13, color: MUTED }}>Période : <strong style={{ color: "#111827" }}>{maj(periodeLabel)}</strong>. Le rapport s'ouvre prêt à imprimer : choisissez « Enregistrer en PDF ». Pour un bilan hebdomadaire, mensuel, semestriel ou annuel, choisissez d'abord la période.</p>
       {([["bilan", "Bilan complet de la période"], ["dg", "Synthèse une page — Directeur Général"], ["categorie", "Rapport par catégorie"], ["club", "Rapport par club"], ["entraineur", "Rapport par encadrant"]] as const).map(([k, l]) => (
         <button key={k} type="button" className="v3-btn v3-btn-ghost" style={{ justifyContent: "flex-start" }} onClick={() => ouvrir(k)}>{l}</button>
       ))}

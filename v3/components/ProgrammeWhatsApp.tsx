@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { V3SeanceView } from "@/v3/lib/programme-types";
+import { v3NomComplet } from "@/v3/lib/format";
 import { v3MessageWhatsApp, v3ProgrammeModifie } from "@/v3/lib/whatsapp-programme";
 
 const VERT = "#25D366";
@@ -35,7 +36,7 @@ export function ProgrammeWhatsApp({ jour, semaine, seances }: Props) {
     const map = new Map<string, string>();
     for (const s of seances) {
       if (s.annulee || !jours.includes(s.dateSeance)) continue;
-      for (const j of s.joueurs) map.set(j.id, `${j.prenom} ${j.nom}`.trim());
+      for (const j of s.joueurs) map.set(j.id, v3NomComplet(j.prenom, j.nom));
     }
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], "fr"));
     // eslint-disable-next-line react-hooks/exhaustive-deps

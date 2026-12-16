@@ -1,4 +1,5 @@
 import "server-only";
+import { v3NomComplet, v3NomLibre } from "./format";
 
 import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -6,7 +7,7 @@ import { v3LogError } from "./log";
 import type { V3Presence, V3PresenceLoad } from "./presence-types";
 
 type Row = Record<string, unknown>;
-const nomDe = (r: Row | null | undefined) => `${String(r?.prenom ?? "").trim()} ${String(r?.nom ?? "").trim()}`.trim();
+const nomDe = (r: Row | null | undefined) => (r && (r.prenom || r.nom) ? v3NomComplet(String(r.prenom ?? ""), String(r.nom ?? "")) : "");
 
 /** Présences des 4 derniers mois et à venir (source : table app_presences, indépendante de l'hébergement). */
 export async function loadPresences(withOptions: boolean): Promise<V3PresenceLoad> {
@@ -32,7 +33,7 @@ export async function loadPresences(withOptions: boolean): Promise<V3PresenceLoa
     const presences: V3Presence[] = ((data ?? []) as Row[]).map((r) => {
       const j = r.joueurs as Row | null;
       const e = r.entraineurs as Row | null;
-      const nom = nomDe(j) || nomDe(e) || String(r.nom_libre ?? "").trim() || "Sans nom";
+      const nom = nomDe(j) || nomDe(e) || v3NomLibre(String(r.nom_libre ?? "")) || "Sans nom";
       const key = r.joueur_id ? `j:${r.joueur_id}` : r.entraineur_id ? `e:${r.entraineur_id}` : `l:${nom.toLowerCase()}`;
       return {
         id: r.id as string,

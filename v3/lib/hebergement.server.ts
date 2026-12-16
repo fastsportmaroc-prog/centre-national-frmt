@@ -1,4 +1,5 @@
 import "server-only";
+import { v3NomComplet, v3NomLibre } from "./format";
 
 import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -50,8 +51,8 @@ type FactureRow = {
 
 function nomPersonne(p: PersonneJoin): string | null {
   if (!p) return null;
-  const n = `${p.prenom ?? ""} ${p.nom ?? ""}`.trim();
-  return n || null;
+  const n = v3NomComplet(p.prenom ?? "", p.nom ?? "");
+  return n && n !== "—" ? n : null;
 }
 
 function isMissingTable(message: string | undefined): boolean {
@@ -88,7 +89,7 @@ export async function loadHebergement(): Promise<V3HebLoad> {
 
   const sejours: V3HebSejour[] = ((sejRes.data ?? []) as unknown as SejourRow[]).map((r) => {
     const personne = r.joueurs ?? r.entraineurs;
-    const nom = nomPersonne(personne) ?? (r.nom_libre?.trim() || "Sans nom");
+    const nom = nomPersonne(personne) ?? (v3NomLibre(r.nom_libre) || "Sans nom");
     const key = r.joueur_id
       ? `j:${r.joueur_id}`
       : r.entraineur_id
@@ -128,8 +129,8 @@ export async function loadHebergement(): Promise<V3HebLoad> {
   }));
 
   const personnes: V3HebPersonneOption[] = [
-    ...joueurs.map((p) => ({ key: `j:${p.id}`, type: "joueur" as const, id: p.id, nom: `${p.prenom} ${p.nom}`.trim() })),
-    ...coachs.map((p) => ({ key: `e:${p.id}`, type: "staff" as const, id: p.id, nom: `${p.prenom} ${p.nom}`.trim() })),
+    ...joueurs.map((p) => ({ key: `j:${p.id}`, type: "joueur" as const, id: p.id, nom: v3NomComplet(p.prenom, p.nom) })),
+    ...coachs.map((p) => ({ key: `e:${p.id}`, type: "staff" as const, id: p.id, nom: v3NomComplet(p.prenom, p.nom) })),
   ];
 
   return { ready: true, error: null, sejours, factures, personnes };

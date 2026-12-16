@@ -1,4 +1,5 @@
 import "server-only";
+import { v3NomComplet } from "./format";
 
 import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -21,7 +22,7 @@ const num = (v: unknown): number | null => (v == null || v === "" ? null : Numbe
 const str = (v: unknown): string | null => (v == null || v === "" ? null : String(v));
 
 function nomComplet(r: Row): string {
-  return `${String(r.prenom ?? "").trim()} ${String(r.nom ?? "").trim()}`.trim();
+  return v3NomComplet(String(r.prenom ?? ""), String(r.nom ?? ""));
 }
 
 function estMineur(dateNaissance: unknown): boolean {

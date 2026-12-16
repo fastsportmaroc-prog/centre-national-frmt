@@ -5,7 +5,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin.server";
 import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { rangesOverlap, seanceRange } from "./creneau";
-import { V3_HEURES, v3CreneauAffiche, v3HeureAffiche, v3HeureInput, v3NomCourt, v3WeekDates } from "./format";
+import { V3_HEURES, v3CreneauAffiche, v3HeureAffiche, v3HeureInput, v3NomComplet, v3NomCourt, v3WeekDates } from "./format";
 import {
   V3_COURTS_TENNIS_IDS,
   V3_KINE_COL_ID,
@@ -349,7 +349,7 @@ export async function loadSeancesLieuJour(
 
     const couleurByAxe = new Map((axes ?? []).map((a) => [a.id as string, (a.couleur as string) ?? null]));
     const coachById = new Map(
-      (coachs ?? []).map((c) => [c.id as string, `${c.prenom ?? ""} ${c.nom ?? ""}`.trim()])
+      (coachs ?? []).map((c) => [c.id as string, v3NomComplet(String(c.prenom ?? ""), String(c.nom ?? ""))])
     );
     const joueurById = new Map(
       (joueurs ?? []).map((j) => [j.id as string, v3NomCourt(String(j.prenom ?? ""), String(j.nom ?? ""))])
@@ -438,7 +438,7 @@ async function loadSeancesKineJour(dateIso: string): Promise<V3SeanceKineJour[]>
     if (joueurError) v3LogError("joueurs kine", joueurError);
 
     const coachById = new Map(
-      (coachs ?? []).map((c) => [c.id as string, `${c.prenom ?? ""} ${c.nom ?? ""}`.trim()])
+      (coachs ?? []).map((c) => [c.id as string, v3NomComplet(String(c.prenom ?? ""), String(c.nom ?? ""))])
     );
     const joueurById = new Map(
       (joueurs ?? []).map((j) => [j.id as string, v3NomCourt(String(j.prenom ?? ""), String(j.nom ?? ""))])
@@ -718,7 +718,8 @@ export async function loadOccupationJour(dateIso: string): Promise<V3OccupationJ
 }
 
 function nomCompletJoueur(prenom: string, nom: string): string {
-  return `${prenom.trim()} ${nom.trim().toUpperCase()}`.trim() || "Joueur";
+  const n = v3NomComplet(prenom, nom);
+  return n === "—" ? "Joueur" : n;
 }
 
 function heureDepuisDate(date: Date): string {
