@@ -45,6 +45,10 @@ export async function savePresenceAction(input: V3PresenceInput): Promise<V3Pres
     updated_at: new Date().toISOString(),
   };
   const sb = await getSupabaseServerDataClient();
+  if (input.id) {
+    const { data: cur } = await sb.from("app_presences").select("source").eq("id", input.id).maybeSingle();
+    if (cur?.source && cur.source !== "manuel") return { ok: false, error: "Période issue de la Logistique (lettre ou billet) : modifiable uniquement depuis Logistique." };
+  }
   const res = input.id
     ? await sb.from("app_presences").update(row).eq("id", input.id)
     : await sb.from("app_presences").insert({ ...row, created_by: user?.id ?? null });
@@ -59,6 +63,8 @@ export async function savePresenceAction(input: V3PresenceInput): Promise<V3Pres
 export async function deletePresenceAction(id: string): Promise<V3PresenceResult> {
   if (!(await v3Peut("effectif", "supprimer"))) return { ok: false, error: "Saisie non autorisée pour ce compte." };
   const sb = await getSupabaseServerDataClient();
+  const { data: cur } = await sb.from("app_presences").select("source").eq("id", id).maybeSingle();
+  if (cur?.source && cur.source !== "manuel") return { ok: false, error: "Période issue de la Logistique (lettre ou billet) : modifiable uniquement depuis Logistique." };
   const res = await sb.from("app_presences").delete().eq("id", id);
   if (res.error) return { ok: false, error: "Suppression impossible." };
   revalidatePath("/v3/presence");

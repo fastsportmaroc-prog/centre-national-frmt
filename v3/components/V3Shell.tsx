@@ -9,6 +9,7 @@ import { v3NavForRole, v3NavFromAcces } from "@/v3/lib/nav";
 import { v3PeutClient, type V3AccesClient } from "@/v3/lib/modules";
 import { V3_ROLE_LABELS, type V3Role } from "@/v3/lib/roles";
 import { v3EstProprietaire } from "@/v3/lib/admins";
+import { v3NomLibre } from "@/v3/lib/format";
 import { NotificationBell } from "./NotificationBell";
 import { PushToggle } from "./PushToggle";
 
@@ -16,12 +17,25 @@ export function V3Shell({ children, role, acces }: { children: React.ReactNode; 
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const items = acces ? v3NavFromAcces(acces) : v3NavForRole(role);
-  const name = user?.fullName || user?.email || "Compte";
+  const brut = user?.fullName?.trim() || "";
+  // Nom affiché en écriture professionnelle (« Prénom NOM ») ; l'adresse e-mail reste telle quelle.
+  const name = brut && !brut.includes("@") && /\s/.test(brut) ? v3NomLibre(brut) || brut : brut || user?.email || "Compte";
   const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const [menuCompte, setMenuCompte] = useState(false);
 
   useEffect(() => {
     setPendingHref(null);
+    setMenuCompte(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!menuCompte) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuCompte(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuCompte]);
 
   const isActive = (href: string) =>
     pendingHref ? pendingHref === href : pathname === href || pathname.startsWith(`${href}/`);
@@ -64,25 +78,66 @@ export function V3Shell({ children, role, acces }: { children: React.ReactNode; 
         <div className="min-w-0 flex-1">
           <div className="v3-main">
             <header className="v3-topbar">
-              <div className="v3-brand">
-                <LogoPlaceholder size="xs" className="md:hidden" />
+              <div className="v3-brand v3-topbar-brand">
+                <LogoPlaceholder size="xs" className="v3-mobile-only" />
                 <div className="min-w-0">
-                  <p className="v3-brand-title truncate">{name}</p>
-                  <p className="v3-brand-sub truncate">Centre National — CNE Planning</p>
+                  <p className="v3-brand-title v3-topbar-name" title={name}>{name}</p>
+                  <p className="v3-brand-sub v3-topbar-sub">
+                    <span className="v3-mobile-only">{V3_ROLE_LABELS[role]} · CNE</span>
+                    <span className="v3-desktop-only">Centre National — CNE Planning</span>
+                  </p>
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="v3-topbar-actions flex shrink-0 items-center gap-2">
                 {role !== "consultation" && (!acces || v3PeutClient(acces, "programme")) ? <NotificationBell /> : null}
                 <PushToggle />
                 {v3EstProprietaire(user?.email) ? (
-                  <Link href="/v3/parametres" prefetch onClick={() => onNav("/v3/parametres")} className="v3-icon-btn" aria-label="Paramètres" title="Paramètres — comptes et autorisations">
+                  <Link href="/v3/parametres" prefetch onClick={() => onNav("/v3/parametres")} className="v3-icon-btn v3-desktop-only" aria-label="Paramètres" title="Paramètres — comptes et autorisations">
                     ⚙️
                   </Link>
                 ) : null}
-                <span className="v3-role-pill">{V3_ROLE_LABELS[role]}</span>
-                <button type="button" className="v3-btn v3-btn-ghost md:hidden" onClick={() => void logout()}>
-                  Sortir
-                </button>
+                <span className="v3-role-pill v3-desktop-only">{V3_ROLE_LABELS[role]}</span>
+                <div className="relative v3-mobile-only">
+                  <button
+                    type="button"
+                    className="v3-icon-btn v3-compte-btn"
+                    aria-label="Mon compte"
+                    aria-expanded={menuCompte}
+                    onClick={() => setMenuCompte((v) => !v)}
+                  >
+                    ☰
+                  </button>
+                  {menuCompte ? <div className="v3-pop-backdrop" onClick={() => setMenuCompte(false)} aria-hidden="true" /> : null}
+                  {menuCompte ? (
+                    <div className="v3-push-panel v3-compte-panel" role="dialog" aria-label="Mon compte">
+                      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
+                        <div style={{ minWidth: 0 }}>
+                          <p style={{ margin: 0, fontWeight: 800, overflowWrap: "anywhere" }}>{name}</p>
+                          {user?.email && user.email !== name ? (
+                            <p style={{ margin: 0, fontSize: 12.5, color: "var(--v3-muted)", overflowWrap: "anywhere" }}>{user.email}</p>
+                          ) : null}
+                          <span className="v3-role-pill" style={{ display: "inline-block", marginTop: 6 }}>{V3_ROLE_LABELS[role]}</span>
+                        </div>
+                        <button type="button" className="v3-pop-close" onClick={() => setMenuCompte(false)} aria-label="Fermer">✕</button>
+                      </div>
+                      {items
+                        .filter((i) => i.horsBarre)
+                        .map((i) => (
+                          <Link key={i.href} href={i.href} prefetch onClick={() => onNav(i.href)} className="v3-btn v3-btn-ghost v3-compte-item">
+                            {i.emoji} {i.label}
+                          </Link>
+                        ))}
+                      {v3EstProprietaire(user?.email) ? (
+                        <Link href="/v3/parametres" prefetch onClick={() => onNav("/v3/parametres")} className="v3-btn v3-btn-ghost v3-compte-item">
+                          ⚙️ Paramètres — comptes et autorisations
+                        </Link>
+                      ) : null}
+                      <button type="button" className="v3-btn v3-btn-ghost v3-compte-item v3-compte-sortir" onClick={() => void logout()}>
+                        ⎋ Se déconnecter
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
               </div>
             </header>
             {children}
@@ -92,7 +147,7 @@ export function V3Shell({ children, role, acces }: { children: React.ReactNode; 
 
       {pendingHref ? <div className="v3-progress" aria-hidden="true" /> : null}
       <nav className="v3-nav" aria-label="Navigation CNE">
-        {items.map((item) => {
+        {items.filter((i) => !i.horsBarre).map((item) => {
           const active = isActive(item.href);
           return (
             <Link
@@ -103,7 +158,7 @@ export function V3Shell({ children, role, acces }: { children: React.ReactNode; 
               data-active={active ? "true" : "false"}
             >
               <span className="v3-nav-emoji">{item.emoji}</span>
-              <span className="v3-nav-label">{items.length > 5 ? item.court ?? item.label : item.label}</span>
+              <span className="v3-nav-label">{items.filter((i) => !i.horsBarre).length > 5 ? item.court ?? item.label : item.label}</span>
             </Link>
           );
         })}

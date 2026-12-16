@@ -125,6 +125,15 @@ export function NotificationBell() {
     }
   }
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
   if (!user) return null;
 
   return (
@@ -139,6 +148,7 @@ export function NotificationBell() {
         {unread > 0 ? <span className="v3-bell-badge">{unread > 9 ? "9+" : unread}</span> : null}
       </button>
 
+      {open && <div className="v3-pop-backdrop" onClick={() => setOpen(false)} aria-hidden="true" />}
       {open && (
         <div className="v3-bell-panel" role="dialog" aria-label="Notifications">
           <div className="v3-modal-head">

@@ -120,6 +120,10 @@ export function PresenceView({ load, today, canEdit }: { load: V3PresenceLoad; t
 
   function editer(p: V3Presence) {
     if (!canEdit) return;
+    if (p.source === "lettre" || p.source === "billet") {
+      notifier("Période issue d'une lettre d'hébergement ou d'un billet : elle se modifie dans Logistique.");
+      return;
+    }
     setForm({
       id: p.id,
       type: p.type,

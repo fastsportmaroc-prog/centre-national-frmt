@@ -54,7 +54,8 @@ const chip = (on: boolean): React.CSSProperties => ({
   background: on ? VERT : "#fff",
   color: on ? "#fff" : "#1f2937",
   borderRadius: 999,
-  padding: "5px 11px",
+  padding: "7px 13px",
+  minHeight: 36,
   fontSize: 12.5,
   fontWeight: 600,
   whiteSpace: "nowrap",
@@ -76,7 +77,7 @@ function HBars({ items, unite = "", onClick }: { items: { k: string; label: stri
   const max = Math.max(1, ...items.map((i) => i.v));
   if (!items.length) return <p style={{ margin: 0, fontSize: 13, color: MUTED }}>Aucune donnée sur la période.</p>;
   return (
-    <div style={{ display: "grid", gap: 6 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 6 }}>
       {items.map((i) => (
         <button key={i.k} type="button" onClick={onClick ? () => onClick(i.k) : undefined}
           style={{ display: "grid", gridTemplateColumns: "minmax(0,38%) 1fr auto", alignItems: "center", gap: 8, background: "none", border: 0, padding: 0, textAlign: "left", cursor: onClick ? "pointer" : "default" }}>
@@ -122,7 +123,7 @@ function Kpi({ l, v, sub }: { l: string; v: string; sub?: string }) {
 function Feuille({ titre, onClose, children }: { titre: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="v3-panel-backdrop" onClick={onClose}>
-      <div className="v3-sheet" style={{ display: "grid", gap: 12, maxHeight: "90vh", overflowY: "auto", overflowX: "hidden" }} onClick={(e) => e.stopPropagation()}>
+      <div className="v3-sheet" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12, maxHeight: "90vh", overflowY: "auto", overflowX: "hidden" }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <p className="v3-h1" style={{ margin: 0, fontSize: 18 }}>{titre}</p>
           <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={onClose}>Fermer</button>
@@ -181,7 +182,7 @@ export function StagesView({ load, today }: { load: V3StagesLoad; today: string 
   const navigable = periode !== "lancement" && periode !== "perso";
 
   return (
-    <div style={{ display: "grid", gap: 12, minWidth: 0, overflowX: "hidden" }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12, minWidth: 0, overflowX: "hidden" }}>
       <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
         <div style={{ minWidth: 0 }}>
           <p style={{ margin: 0, fontSize: 20, fontWeight: 800, color: "#0f172a" }}>Stages nationaux</p>
@@ -206,7 +207,7 @@ export function StagesView({ load, today }: { load: V3StagesLoad; today: string 
             <button type="button" className="v3-icon-btn" aria-label="Période suivante" onClick={() => setOffset((o) => o + 1)}>›</button>
           </div>
         ) : periode === "perso" ? (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 6 }}>
             <input type="date" className="v3-input" value={perso.du} onChange={(e) => setPerso((x) => ({ ...x, du: e.target.value }))} />
             <input type="date" className="v3-input" value={perso.au} onChange={(e) => setPerso((x) => ({ ...x, au: e.target.value }))} />
           </div>
@@ -214,7 +215,7 @@ export function StagesView({ load, today }: { load: V3StagesLoad; today: string 
         <div style={{ display: "flex", gap: 4, overflowX: "auto", scrollbarWidth: "none", borderTop: `1px solid ${LINE}`, paddingTop: 8 }}>
           {onglets.map(([k, l]) => (
             <button key={k} type="button" onClick={() => setOnglet(k)}
-              style={{ flex: "0 0 auto", border: 0, background: "none", padding: "4px 8px", fontSize: 13, fontWeight: onglet === k ? 800 : 600, color: onglet === k ? VERT : MUTED, borderBottom: `2px solid ${onglet === k ? VERT : "transparent"}` }}>
+              style={{ flex: "0 0 auto", border: 0, background: "none", padding: "8px 10px", minHeight: 40, fontSize: 13, fontWeight: onglet === k ? 800 : 600, color: onglet === k ? VERT : MUTED, borderBottom: `2px solid ${onglet === k ? VERT : "transparent"}` }}>
               {l}
             </button>
           ))}
@@ -263,7 +264,7 @@ function VueEnsemble({ stages, agg, joueurs, coachNoms, onStage, onOnglet }: {
   const prog = stages.filter((s) => s.statut === "programme").length;
   const totalPart = agg.participations + agg.nonNominatives;
   return (
-    <div style={{ display: "grid", gap: 12 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 8 }}>
         <Kpi l="Stages effectués" v={nf(agg.realises)} sub={prog ? `+ ${prog} programmé${prog > 1 ? "s" : ""}` : `${agg.jours} journées`} />
         <Kpi l="Participations" v={nf(totalPart)} sub={agg.nonNominatives ? `dont ${agg.nonNominatives} non nominatives` : "toutes nominatives"} />
@@ -298,7 +299,7 @@ function VueEnsemble({ stages, agg, joueurs, coachNoms, onStage, onOnglet }: {
 
       <details style={card}>
         <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 14 }}>Ressources et logistique</summary>
-        <div style={{ display: "grid", gap: 4, marginTop: 8, fontSize: 13 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 4, marginTop: 8, fontSize: 13 }}>
           <p style={{ margin: 0 }}>Heures terrains : <strong>{nf(h(agg.minutesTerrains))} h</strong> <span style={{ color: MUTED }}>(durée × terrains mobilisés)</span></p>
           <p style={{ margin: 0 }}>Nuitées liées aux stages : <strong>{nf(actifs.reduce((n, s) => n + s.nuitees, 0))}</strong> <span style={{ color: MUTED }}>({actifs.filter((s) => s.sejours).length} stage(s) avec hébergement)</span></p>
           <p style={{ margin: 0 }}>Coût d'hébergement connu : <strong>{avecCout.length ? v3FormatDH(avecCout.reduce((n, s) => n + (s.coutHebergement ?? 0), 0)) : "non renseigné"}</strong>{avecCout.length ? <span style={{ color: MUTED }}> ({avecCout.length} stage(s) ; les autres ne sont pas comptés à zéro)</span> : null}</p>
@@ -316,7 +317,7 @@ function LigneStage({ s, onOpen }: { s: V3Stage; onOpen: () => void }) {
     <button type="button" onClick={onOpen} style={{ ...row }}>
       <span style={{ width: 8, height: 8, borderRadius: 99, background: STATUT_POINT[s.statut] ?? MUTED, flex: "0 0 auto" }} title={V3_STAGE_STATUTS[s.statut]} />
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: "block", fontSize: 13.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <span style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", fontSize: 13.5, fontWeight: 700, overflow: "hidden", overflowWrap: "anywhere", lineHeight: 1.3 }}>
           {s.intitule}{s.estime ? <span title="Données historiques en partie estimées — détails dans la fiche" style={{ color: "#b45309", marginLeft: 4, fontSize: 11 }}>ⓘ</span> : null}
         </span>
         <span style={{ display: "block", fontSize: 11.5, color: MUTED, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -359,7 +360,7 @@ function OngletStages({ stages, joueurs, today, onStage, onAjouter }: { stages: 
     a.click();
   }
   return (
-    <div style={{ display: "grid", gap: 10 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10 }}>
       {onAjouter ? (
         <button type="button" className="v3-btn v3-btn-primary" onClick={onAjouter}
           style={{ width: "100%", justifyContent: "center", fontSize: 15, fontWeight: 800, padding: "12px 14px" }}>
@@ -370,7 +371,7 @@ function OngletStages({ stages, joueurs, today, onStage, onAjouter }: { stages: 
         <input className="v3-input" style={{ flex: 1, minWidth: 0 }} placeholder="Rechercher un stage, un entraîneur…" value={q} onChange={(e) => setQ(e.target.value)} />
         {peutExporter ? <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={exporter}>Excel</button> : null}
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 6 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 6 }}>
         <select className="v3-input" value={cat} onChange={(e) => setCat(e.target.value)}>
           <option value="">Catégories</option>
           {V3_STAGE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -379,7 +380,7 @@ function OngletStages({ stages, joueurs, today, onStage, onAjouter }: { stages: 
           <option value="">Statuts</option>
           {Object.entries(V3_STAGE_STATUTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
-        <div style={{ display: "flex", gap: 4 }}>
+        <div style={{ display: "flex", gap: 4, gridColumn: "1 / -1" }}>
           <button type="button" style={chip(vue === "liste")} onClick={() => setVue("liste")}>Liste</button>
           <button type="button" style={chip(vue === "calendrier")} onClick={() => setVue("calendrier")}>Calendrier</button>
         </div>
@@ -400,7 +401,7 @@ function Calendrier({ stages, today, onOpen }: { stages: V3Stage[]; today: strin
   const mois = v3Mois(stages);
   if (!mois.length) return <p style={{ fontSize: 13, color: MUTED }}>Aucun stage sur la période.</p>;
   return (
-    <div style={{ display: "grid", gap: 8 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8 }}>
       {mois.map((m) => {
         const [y, mm] = m.split("-").map(Number) as [number, number];
         const nbJours = new Date(y, mm, 0).getDate();
@@ -449,7 +450,7 @@ function OngletCategories({ stages, joueurs, coachNoms, onStage }: { stages: V3S
   const absentes = V3_STAGE_CATEGORIES.filter((c) => c !== "Autre" && !cats.some((x) => x.cat === c));
   const faibles = [...cats].sort((a, b) => a.agg.stages.length - b.agg.stages.length).slice(0, 2).map((c) => c.cat);
   return (
-    <div style={{ display: "grid", gap: 10 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10 }}>
       {cats.length ? (
         <section style={{ ...card, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px,1fr))", gap: 8, fontSize: 12.5 }}>
           <p style={{ margin: 0 }}><span style={{ color: MUTED }}>Plus de stages</span><br /><strong>{top((c) => c.agg.stages.length)?.cat}</strong> · {top((c) => c.agg.stages.length)?.agg.stages.length}</p>
@@ -516,7 +517,7 @@ function OngletClubs({ stages, joueurs }: { stages: V3Stage[]; joueurs: Map<stri
   const list = clubs.filter((c) => !q || `${c.nom} ${c.cle}`.toLowerCase().includes(q.toLowerCase())).sort((a, b) => v(b) - v(a) || a.nom.localeCompare(b.nom));
   const catsDispo = [...new Set(stages.map((s) => s.categorie).filter(Boolean))] as string[];
   return (
-    <div style={{ display: "grid", gap: 10 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10 }}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gap: 6 }}>
         <input className="v3-input" style={{ minWidth: 0 }} placeholder="Club ou sigle…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="v3-input" value={cat} onChange={(e) => setCat(e.target.value)}>
@@ -582,7 +583,7 @@ function OngletCoachs({ stages, coachNoms, joueurs, onStage }: { stages: V3Stage
   const v = (c: V3CoachStat) => tri === "stages" ? c.stages.length : tri === "jours" ? c.jours : h(c.minutes ?? 0);
   const list = all.filter((c) => !role || c.roles.has(role)).sort((a, b) => v(b) - v(a) || a.nom.localeCompare(b.nom));
   return (
-    <div style={{ display: "grid", gap: 10 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10 }}>
       <div style={{ display: "flex", gap: 6, overflowX: "auto" }}>
         <button type="button" style={chip(!role)} onClick={() => setRole("")}>Tous</button>
         {(Object.keys(V3_STAFF_ROLES) as V3StaffRole[]).map((r) => (
@@ -663,7 +664,7 @@ function OngletParticipants({ stages, allStages, joueurs, today, onStage }: { st
   }).sort((a, b) => b.nb - a.nb || a.j!.nom.localeCompare(b.j!.nom, "fr"));
   const jd = detail ? joueurs.get(detail) : undefined;
   return (
-    <div style={{ display: "grid", gap: 10 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10 }}>
       <div style={{ display: "flex", gap: 6, overflowX: "auto" }}>
         {([["occasionnels", "Occasionnels"], ["tous", "Tous"], ["reguliers", "Réguliers (2+)"], ["nouveaux", "Nouveaux"], ["inactifs", "Sans stage depuis 4 mois"]] as [Segment, string][]).map(([k, l]) => (
           <button key={k} type="button" style={chip(seg === k)} onClick={() => setSeg(k)}>{l}</button>
@@ -782,7 +783,7 @@ function FicheStage({ s, joueurs, onClose, onEdit, onChanged, onPlanifier }: {
   const parts = [...s.participants].sort((a, b) => nomJ(joueurs.get(a.joueurId)).localeCompare(nomJ(joueurs.get(b.joueurId)), "fr"));
   return (
     <div className="v3-panel-backdrop" onClick={onClose}>
-      <div className="v3-sheet" style={{ display: "grid", gap: 12, maxHeight: "90vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
+      <div className="v3-sheet" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12, maxHeight: "90vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
           <p className="v3-h1" style={{ margin: 0 }}>{s.intitule}</p>
           <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={onClose}>Fermer</button>
@@ -793,7 +794,7 @@ function FicheStage({ s, joueurs, onClose, onEdit, onChanged, onPlanifier }: {
           </p>
         ) : null}
 
-        <section style={{ display: "grid", gap: 3 }}>
+        <section style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 3 }}>
           <strong>Informations générales</strong>
           <Ligne l="Dates" v={`${v3PeriodeStage(s)} (${v3JoursStage(s)} jour${v3JoursStage(s) > 1 ? "s" : ""})`} />
           <Ligne l="Catégorie" v={[s.categorie, V3_STAGE_SEXES[s.sexe]].filter(Boolean).join(" · ")} />
@@ -805,7 +806,7 @@ function FicheStage({ s, joueurs, onClose, onEdit, onChanged, onPlanifier }: {
           <Ligne l="Source" v={s.source} />
         </section>
 
-        <section style={{ display: "grid", gap: 6 }}>
+        <section style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 6 }}>
           <strong>Participants ({s.participants.length || (s.effectifAnnonce ? `${s.effectifAnnonce} annoncés, noms non communiqués` : 0)})</strong>
           {parts.map((p) => {
             const j = joueurs.get(p.joueurId);
@@ -835,14 +836,14 @@ function FicheStage({ s, joueurs, onClose, onEdit, onChanged, onPlanifier }: {
           })}
         </section>
 
-        <section style={{ display: "grid", gap: 3 }}>
+        <section style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 3 }}>
           <strong>Staff</strong>
           {s.staff.length
             ? s.staff.map((x, i) => <Ligne key={i} l={V3_STAFF_ROLES[x.role]} v={x.nom} />)
             : <p style={{ margin: 0, fontSize: 13, color: "var(--v3-muted)" }}>Non renseigné</p>}
         </section>
 
-        <section style={{ display: "grid", gap: 3 }}>
+        <section style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 3 }}>
           <strong>Logistique</strong>
           <Ligne l="Terrains" v={s.seances ? `${s.seances} séance(s) au Programme · ${Math.round((s.minutesTerrains / 60) * 10) / 10} h d'occupation` : "Aucune séance liée"} />
           <Ligne l="Hébergement" v={s.sejours ? `${s.hebergesPersonnes} personne(s) · ${s.chambres} chambre(s) · ${s.nuitees} nuitées · ${v3FormatDH(s.coutHebergement)}` : s.hebergement ?? "Aucun hébergement enregistré"} />
@@ -858,7 +859,7 @@ function FicheStage({ s, joueurs, onClose, onEdit, onChanged, onPlanifier }: {
           />
         </section>
 
-        <section style={{ display: "grid", gap: 3 }}>
+        <section style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 3 }}>
           <strong>Documents</strong>
           <p style={{ margin: 0, fontSize: 13, color: "var(--v3-muted)" }}>Lettre FRMT, convocations, programme, rapport, photos : ajout de pièces jointes prévu en phase 2.</p>
           <Ligne l="Notes" v={s.notes} />
@@ -930,13 +931,13 @@ function FormStage({ initial, load, onClose, onSaved }: {
 
   return (
     <div className="v3-panel-backdrop" onClick={onClose}>
-      <div className="v3-sheet" style={{ display: "grid", gap: 10, maxHeight: "90vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
+      <div className="v3-sheet" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10, maxHeight: "90vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between" }}>
           <p className="v3-h1" style={{ margin: 0 }}>{initial ? "Modifier le stage" : "Nouveau stage"}</p>
           <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={onClose}>Fermer</button>
         </div>
         <label className="v3-label">Intitulé<input className="v3-input" value={f.intitule} onChange={(e) => set("intitule", e.target.value)} placeholder="Stage national U12 garçons" /></label>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 8 }}>
           <label className="v3-label">Catégorie
             <select className="v3-input" value={f.categorie ?? ""} onChange={(e) => set("categorie", e.target.value)}>
               <option value="">—</option>
@@ -969,7 +970,7 @@ function FormStage({ initial, load, onClose, onSaved }: {
         </label>
         <label className="v3-label">Objectif sportif<input className="v3-input" value={f.objectif ?? ""} onChange={(e) => set("objectif", e.target.value)} /></label>
 
-        <div style={{ display: "grid", gap: 6 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 6 }}>
           <p className="v3-label" style={{ margin: 0 }}>Participants ({f.participantIds.length})</p>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {f.participantIds.map((id) => (
@@ -991,7 +992,7 @@ function FormStage({ initial, load, onClose, onSaved }: {
           </label>
         </div>
 
-        <div style={{ display: "grid", gap: 6 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 6 }}>
           <p className="v3-label" style={{ margin: 0 }}>Staff</p>
           {f.staff.map((s, i) => (
             <div key={i} style={{ display: "flex", gap: 6 }}>
@@ -1011,7 +1012,7 @@ function FormStage({ initial, load, onClose, onSaved }: {
 
         <details>
           <summary className="v3-label" style={{ cursor: "pointer" }}>Logistique et notes (facultatif)</summary>
-          <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8, marginTop: 8 }}>
             <label className="v3-label">Lieu<input className="v3-input" value={f.lieu ?? ""} onChange={(e) => set("lieu", e.target.value)} /></label>
             <label className="v3-label">Hébergement (besoin)<input className="v3-input" value={f.hebergement ?? ""} onChange={(e) => set("hebergement", e.target.value)} /></label>
             <label className="v3-label">Restauration<input className="v3-input" value={f.restauration ?? ""} onChange={(e) => set("restauration", e.target.value)} /></label>

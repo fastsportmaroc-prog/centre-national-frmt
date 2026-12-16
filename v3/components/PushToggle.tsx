@@ -102,31 +102,19 @@ export function PushToggle() {
     <div style={{ position: "relative" }}>
       <button
         type="button"
-        className="v3-btn v3-btn-ghost"
+        className="v3-btn v3-btn-ghost v3-push-btn"
         aria-label="Notifications sur le téléphone"
         onClick={() => setOuvert((v) => !v)}
       >
         {etat === "actif" ? "📲" : "🔕"}
       </button>
+      {ouvert ? <div className="v3-pop-backdrop" onClick={() => setOuvert(false)} aria-hidden="true" /> : null}
       {ouvert ? (
-        <div
-          style={{
-            position: "absolute",
-            right: 0,
-            top: "calc(100% + 6px)",
-            zIndex: 80,
-            width: 270,
-            background: "#fff",
-            border: "1px solid #e5e7eb",
-            borderRadius: 14,
-            boxShadow: "0 10px 30px rgba(0,0,0,.12)",
-            padding: 14,
-            display: "grid",
-            gap: 10,
-            fontSize: 14,
-          }}
-        >
-          <p style={{ fontWeight: 700, margin: 0 }}>Notifications sur le téléphone</p>
+        <div className="v3-push-panel" role="dialog" aria-label="Notifications sur le téléphone">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <p style={{ fontWeight: 700, margin: 0 }}>Notifications sur le téléphone</p>
+            <button type="button" className="v3-pop-close" onClick={() => setOuvert(false)} aria-label="Fermer">✕</button>
+          </div>
           {etat === "nonsupporte" ? (
             <p style={{ margin: 0 }}>
               Sur iPhone : ouvre l&apos;app depuis l&apos;icône de l&apos;écran d&apos;accueil (Partager → « Sur

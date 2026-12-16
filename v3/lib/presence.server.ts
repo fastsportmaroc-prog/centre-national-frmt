@@ -4,7 +4,7 @@ import { v3NomComplet, v3NomLibre } from "./format";
 import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { v3LogError } from "./log";
-import type { V3Presence, V3PresenceLoad } from "./presence-types";
+import { v3FusionnerPresences, type V3Presence, type V3PresenceLoad } from "./presence-types";
 
 type Row = Record<string, unknown>;
 const nomDe = (r: Row | null | undefined) => (r && (r.prenom || r.nom) ? v3NomComplet(String(r.prenom ?? ""), String(r.nom ?? "")) : "");
@@ -21,7 +21,7 @@ export async function loadPresences(withOptions: boolean): Promise<V3PresenceLoa
     const { data, error } = await sb
       .from("app_presences")
       .select(
-        "id, type, joueur_id, entraineur_id, nom_libre, fonction, date_arrivee, date_depart, note, joueurs(prenom, nom, photo_url, categorie_age), entraineurs(prenom, nom, photo_url, specialite)",
+        "id, type, joueur_id, entraineur_id, nom_libre, fonction, date_arrivee, date_depart, note, source, joueurs(prenom, nom, photo_url, categorie_age), entraineurs(prenom, nom, photo_url, specialite)",
       )
       .or(`date_depart.is.null,date_depart.gte.${depuisIso}`)
       .order("date_arrivee");
@@ -49,8 +49,11 @@ export async function loadPresences(withOptions: boolean): Promise<V3PresenceLoa
         dateArrivee: r.date_arrivee as string,
         dateDepart: (r.date_depart as string) ?? null,
         note: (r.note as string) ?? null,
+        source: (r.source as string) ?? "manuel",
       };
     });
+    // Lettres d'hébergement + billets + saisies : une personne n'est comptée qu'une fois par période.
+    const fusionnees = v3FusionnerPresences(presences);
 
     let joueursOptions: V3PresenceLoad["joueursOptions"] = [];
     let staffOptions: V3PresenceLoad["staffOptions"] = [];
@@ -66,7 +69,7 @@ export async function loadPresences(withOptions: boolean): Promise<V3PresenceLoa
         fonction: (r.specialite as string) ?? null,
       }));
     }
-    return { ready: true, error: null, presences, joueursOptions, staffOptions };
+    return { ready: true, error: null, presences: fusionnees, joueursOptions, staffOptions };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     v3LogError("loadPresences", msg);

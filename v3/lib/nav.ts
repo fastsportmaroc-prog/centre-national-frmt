@@ -7,6 +7,8 @@ export type V3NavItem = {
   emoji: string;
   /** Libellé court pour la barre du bas sur mobile. */
   court?: string;
+  /** Absent de la barre du bas mobile (accessible par le menu ☰). */
+  horsBarre?: boolean;
 };
 
 const AUJOURDHUI: V3NavItem = { href: "/v3/aujourdhui", label: "Aujourd'hui", emoji: "📅" };
@@ -20,6 +22,7 @@ const STAGES: V3NavItem = { href: "/v3/stages", label: "Stages", emoji: "🏆" }
 const PRESENCE: V3NavItem = { href: "/v3/presence", label: "Effectif", emoji: "👥" };
 const QR: V3NavItem = { href: "/v3/qr", label: "Mon QR", emoji: "🔳" };
 const SCAN: V3NavItem = { href: "/v3/scan", label: "Scan", emoji: "📷" };
+export const V3_NAV_LOGISTIQUE: V3NavItem = { href: "/v3/logistique", label: "Logistique", emoji: "📦", horsBarre: true };
 
 export function v3NavForRole(role: V3Role): V3NavItem[] {
   if (role === "admin") {
@@ -63,5 +66,7 @@ export function v3NavFromAcces(acces: V3AccesClient): V3NavItem[] {
     else if (peut("restauration.scan") && !v3PeutClient(acces, "restauration", "modifier")) items.push(SCAN);
     else items.push(RESTAURATION);
   }
+  // Espace Logistique : propriétaire uniquement (jamais attribuable par les permissions).
+  if (acces.proprietaire) items.push(V3_NAV_LOGISTIQUE);
   return items;
 }

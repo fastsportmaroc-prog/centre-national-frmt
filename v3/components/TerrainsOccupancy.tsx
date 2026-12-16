@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { timeToMinutes } from "@/v3/lib/creneau";
 import { v3CreneauAffiche, v3FormatJourLong, v3JourChip, v3ShiftWeek, v3TodayISO, v3WeekDates } from "@/v3/lib/format";
@@ -54,6 +54,9 @@ export function TerrainsOccupancy({
   programme = null,
 }: Props) {
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  // Jour demandé pendant le chargement : affiché tout de suite (titre, barre des jours).
+  const [cible, setCible] = useState<string | null>(null);
   const today = v3TodayISO();
   const days = v3WeekDates(data.date);
   const currentWeek = v3WeekDates(today)[0] === days[0];
@@ -133,12 +136,23 @@ export function TerrainsOccupancy({
     }))
   );
 
+  useEffect(() => {
+    setCible(null);
+  }, [data.date]);
+
   function go(date: string) {
-    router.push(`/v3/terrains?date=${date}`);
+    if (date === data.date && !isPending) return;
+    setCible(date);
+    startTransition(() => {
+      router.push(`/v3/terrains?date=${date}`, { scroll: false });
+    });
   }
 
+  const jourAffiche = cible ?? data.date;
+  const chargement = isPending && cible !== null;
+
   function shiftDay(delta: number) {
-    const [y, m, d] = data.date.split("-").map(Number);
+    const [y, m, d] = jourAffiche.split("-").map(Number);
     const next = new Date(y!, (m ?? 1) - 1, (d ?? 1) + delta);
     go(
       `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-${String(next.getDate()).padStart(2, "0")}`
@@ -173,7 +187,13 @@ export function TerrainsOccupancy({
     semaine.cells.find((c) => c.terrainId === terrainId && c.date === date)?.minutes ?? 0;
 
   return (
-    <div className="v3-occ">
+    <div className="v3-occ" data-pending={chargement ? "true" : "false"} aria-busy={chargement}>
+      {chargement ? (
+        <div className="v3-occ-loading" role="status">
+          <span className="v3-occ-spinner" aria-hidden="true" />
+          Chargement du {v3FormatJourLong(cible!)}…
+        </div>
+      ) : null}
       <div className="v3-vue-toggle v3-occ-vue" role="group" aria-label="Vue">
         <button type="button" data-active={vue === "jour" ? "true" : "false"} onClick={() => setVue("jour")}>
           Jour
@@ -308,17 +328,17 @@ export function TerrainsOccupancy({
         <button type="button" className="v3-icon-btn" aria-label="Jour précédent" onClick={() => shiftDay(-1)}>
           ‹
         </button>
-        <p className="v3-prog-title">{v3FormatJourLong(data.date)}</p>
+        <p className="v3-prog-title">{v3FormatJourLong(jourAffiche)}</p>
         <button type="button" className="v3-icon-btn" aria-label="Jour suivant" onClick={() => shiftDay(1)}>
           ›
         </button>
       </div>
-      {data.date !== today ? (
+      {jourAffiche !== today ? (
         <button type="button" className="v3-today-link" onClick={() => go(today)}>
           Aujourd&apos;hui
         </button>
       ) : null}
-      <ProgrammeDayStrip days={days} selectedDay={data.date} seances={stripSeances} onSelect={go} />
+      <ProgrammeDayStrip days={days} selectedDay={jourAffiche} seances={stripSeances} onSelect={go} />
 
       <p className="v3-lead">{v3BandeauOccupation(data.terrains, data.blocs)}</p>
       {data.blocs.some((b) => b.stageNom) ? (

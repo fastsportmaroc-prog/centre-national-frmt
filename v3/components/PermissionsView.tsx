@@ -188,7 +188,7 @@ function Matrice({ perms, onChange, disabled }: { perms: V3PermMap; onChange: (p
     );
   };
   return (
-    <div style={{ display: "grid", gap: 8 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8 }}>
       {parents.map((m) => {
         const enfants = V3_MODULES.filter((x) => x.parent === m.code);
         const ouvert = ouverts.has(m.code);
@@ -270,8 +270,8 @@ export function PermissionsView({ load }: { load: V3PermAdminLoad }) {
   const compte = compteId ? load.comptes.find((c) => c.id === compteId) ?? null : null;
 
   return (
-    <div style={{ display: "grid", gap: 12, minWidth: 0 }}>
-      <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12, minWidth: 0 }}>
+      <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
         <div style={{ minWidth: 0 }}>
           <p style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Utilisateurs et permissions</p>
           <p style={{ margin: 0, fontSize: 12, color: MUTED }}>{load.comptes.filter((c) => c.actif).length} comptes actifs · {load.profils.length} profils</p>
@@ -290,19 +290,19 @@ export function PermissionsView({ load }: { load: V3PermAdminLoad }) {
 
       {onglet === "comptes" ? (
         <>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 6 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 42%)", gap: 6 }}>
             <input className="v3-input" style={{ minWidth: 0 }} placeholder="Nom, email, fonction…" value={q} onChange={(e) => setQ(e.target.value)} />
-            <select className="v3-input" style={{ width: "auto" }} value={filtreProfil} onChange={(e) => setFiltreProfil(e.target.value)}>
+            <select className="v3-input" style={{ width: "100%", minWidth: 0 }} value={filtreProfil} onChange={(e) => setFiltreProfil(e.target.value)}>
               <option value="">Tous les profils</option>
               {load.profils.map((p) => <option key={p.id} value={p.id}>{p.libelle}</option>)}
               <option value="inactif">Désactivés</option>
             </select>
           </div>
-          <section style={{ display: "grid", gap: 8 }}>
+          <section style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8 }}>
             {list.map((c) => {
               const p = c.profilId ? profils.get(c.profilId) : null;
               return (
-                <div key={c.id} style={{ ...card, display: "grid", gap: 8, opacity: c.actif ? 1 : 0.6 }}>
+                <div key={c.id} style={{ ...card, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8, opacity: c.actif ? 1 : 0.6 }}>
                   <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                     <Avatar c={c} />
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -316,7 +316,7 @@ export function PermissionsView({ load }: { load: V3PermAdminLoad }) {
                       {c.proprietaire ? "Administrateur principal" : p?.libelle ?? "Sans profil"}{c.personnalise && !c.proprietaire ? " · personnalisé" : ""}
                     </span>
                     <span>{c.proprietaire ? "Toutes les" : nbRubriques(c.perms)} rubriques</span>
-                    <span>· connecté {fmt(c.derniereConnexion)}</span>
+                    <span suppressHydrationWarning>· connecté {fmt(c.derniereConnexion)}</span>
                     {c.notif20h ? <span title="Reçoit le programme à 20h">· 🔔{c.telephonesPush ? ` 📲${c.telephonesPush}` : ""}</span> : null}
                   </div>
                   {c.proprietaire ? (
@@ -331,7 +331,7 @@ export function PermissionsView({ load }: { load: V3PermAdminLoad }) {
           </section>
         </>
       ) : onglet === "profils" ? (
-        <section style={{ display: "grid", gap: 8 }}>
+        <section style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8 }}>
           {load.profils.map((p) => (
             <button key={p.id} type="button" onClick={() => setProfilEdit(p)} style={{ ...card, textAlign: "left", display: "grid", gap: 4 }}>
               <span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
@@ -415,7 +415,7 @@ function GestionCompte({ c, load, onClose }: { c: V3CompteAdmin; load: V3PermAdm
 
       {vue === "droits" ? (
         <>
-          <section style={{ ...card, display: "grid", gap: 8, background: "#f8faf9" }}>
+          <section style={{ ...card, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8, background: "#f8faf9" }}>
             <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 6 }}>
               <select className="v3-input" value={profilChoisi} onChange={(e) => setProfilChoisi(e.target.value)}>
                 <option value="">Choisir un profil…</option>
@@ -464,7 +464,7 @@ function FicheCompte({ c, load, pending, run }: { c: V3CompteAdmin; load: V3Perm
   const proposes = load.joueurs.filter((j) => !joueurs.includes(j.id) && qj.length >= 2 && j.nom.toLowerCase().includes(qj.toLowerCase())).slice(0, 8);
   return (
     <div style={{ display: "grid", gap: 12 }}>
-      <section style={{ display: "grid", gap: 8 }}>
+      <section style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8 }}>
         <p style={titre}>Identité</p>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
           <input className="v3-input" value={prenom} onChange={(e) => setPrenom(e.target.value)} placeholder="Prénom" />
@@ -472,7 +472,7 @@ function FicheCompte({ c, load, pending, run }: { c: V3CompteAdmin; load: V3Perm
         </div>
         <input className="v3-input" value={fonction} onChange={(e) => setFonction(e.target.value)} placeholder="Fonction (ex. Coach U14, Kiné, Comptable)" />
       </section>
-      <section style={{ display: "grid", gap: 8 }}>
+      <section style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8 }}>
         <p style={titre}>Catégories attribuées</p>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {load.categories.map((k) => {
@@ -483,7 +483,7 @@ function FicheCompte({ c, load, pending, run }: { c: V3CompteAdmin; load: V3Perm
         </div>
         {!perimetres.has("categorie") ? <p style={{ margin: 0, fontSize: 11.5, color: MUTED }}>Utilisé pour les rubriques réglées sur « Catégories attribuées ».</p> : null}
       </section>
-      <section style={{ display: "grid", gap: 8 }}>
+      <section style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8 }}>
         <p style={titre}>Joueurs attribués ({joueurs.length})</p>
         <input className="v3-input" value={qj} onChange={(e) => setQj(e.target.value)} placeholder="Ajouter un joueur…" />
         {proposes.map((j) => (
