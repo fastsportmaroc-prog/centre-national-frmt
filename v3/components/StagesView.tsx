@@ -182,7 +182,7 @@ export function StagesView({ load, today }: { load: V3StagesLoad; today: string 
 
   return (
     <div style={{ display: "grid", gap: 12, minWidth: 0, overflowX: "hidden" }}>
-      <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+      <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
         <div style={{ minWidth: 0 }}>
           <p style={{ margin: 0, fontSize: 20, fontWeight: 800, color: "#0f172a" }}>Stages nationaux</p>
           <p style={{ margin: 0, fontSize: 12, color: MUTED }}>Pilotage de l'activité de formation et de détection</p>
@@ -223,7 +223,7 @@ export function StagesView({ load, today }: { load: V3StagesLoad; today: string 
 
       {!onglets.length ? <p style={{ fontSize: 13, color: MUTED }}>Aucune vue de cette rubrique n'est autorisée pour ce compte.</p>
         : onglet === "vue" ? <VueEnsemble stages={stages} agg={agg} joueurs={joueurs} coachNoms={coachNoms} onStage={setFiche} onOnglet={setOnglet} />
-        : onglet === "stages" ? <OngletStages stages={stages} joueurs={joueurs} today={today} onStage={setFiche} />
+        : onglet === "stages" ? <OngletStages stages={stages} joueurs={joueurs} today={today} onStage={setFiche} onAjouter={peutAjouter ? () => setForm("new") : undefined} />
         : onglet === "categories" ? <OngletCategories stages={stages} joueurs={joueurs} coachNoms={coachNoms} onStage={setFiche} />
         : onglet === "clubs" ? <OngletClubs stages={stages} joueurs={joueurs} />
         : onglet === "coachs" ? <OngletCoachs stages={stages} coachNoms={coachNoms} joueurs={joueurs} onStage={setFiche} />
@@ -332,7 +332,7 @@ function LigneStage({ s, onOpen }: { s: V3Stage; onOpen: () => void }) {
 }
 
 /* ------------------------------ Stages ------------------------------ */
-function OngletStages({ stages, joueurs, today, onStage }: { stages: V3Stage[]; joueurs: Map<string, V3StageJoueur>; today: string; onStage: (s: V3Stage) => void }) {
+function OngletStages({ stages, joueurs, today, onStage, onAjouter }: { stages: V3Stage[]; joueurs: Map<string, V3StageJoueur>; today: string; onStage: (s: V3Stage) => void; onAjouter?: () => void }) {
   const peutExporter = usePeut("stages", "exporter");
   const [vue, setVue] = useState<"liste" | "calendrier">("liste");
   const [q, setQ] = useState("");
@@ -360,6 +360,12 @@ function OngletStages({ stages, joueurs, today, onStage }: { stages: V3Stage[]; 
   }
   return (
     <div style={{ display: "grid", gap: 10 }}>
+      {onAjouter ? (
+        <button type="button" className="v3-btn v3-btn-primary" onClick={onAjouter}
+          style={{ width: "100%", justifyContent: "center", fontSize: 15, fontWeight: 800, padding: "12px 14px" }}>
+          ＋ Ajouter un stage
+        </button>
+      ) : null}
       <div style={{ display: "flex", gap: 6 }}>
         <input className="v3-input" style={{ flex: 1, minWidth: 0 }} placeholder="Rechercher un stage, un entraîneur…" value={q} onChange={(e) => setQ(e.target.value)} />
         {peutExporter ? <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={exporter}>Excel</button> : null}
