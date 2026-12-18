@@ -4,6 +4,7 @@ import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { v3GetAcces } from "./acces.server";
 import { v3NomComplet, v3NomFamille, v3NomLibre, v3Prenom } from "./format";
+import { gmailConfigure } from "./logistique-gmail.server";
 import { v3LogError } from "./log";
 import type {
   LogBillet,
@@ -60,7 +61,7 @@ export async function loadLogistique(): Promise<LogLoad> {
     presences: [],
     personnes: [],
     journal: [],
-    messagerie: { connectee: false, fournisseur: null, adresse: null, filtre: null, note: null },
+    messagerie: { connectee: false, fournisseur: null, adresse: null, filtre: null, note: null, oauthPret: gmailConfigure() },
     signature: { nom: "HAMALI Ayoub", titre: "Le Directeur Général de la FRMT" },
   };
   if (!isSupabaseConfigured()) return { ...vide, error: "Supabase non configuré." };
@@ -270,6 +271,7 @@ export async function loadLogistique(): Promise<LogLoad> {
         adresse: s(mail.adresse),
         filtre: s(mail.filtre),
         note: s(mail.note),
+        oauthPret: gmailConfigure(),
       },
       signature: { nom: String(sig.nom ?? "HAMALI Ayoub"), titre: String(sig.titre ?? "Le Directeur Général de la FRMT") },
     };

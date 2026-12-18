@@ -5,6 +5,7 @@ import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { v3LogError } from "./log";
 import { logEstProprietaire, loadLogistique } from "./logistique.server";
 import { genererLettreHebergementPdf, logNomFichierLettre } from "./logistique-pdf.server";
+import { releverBilletsZalagh } from "./logistique-gmail.server";
 import { logNuits, type LogStatutLettre } from "./logistique-types";
 
 export type LogResult = { ok: boolean; error: string | null; id?: string | null; info?: string | null };
@@ -326,21 +327,41 @@ export async function saveMessagerieAction(input: { fournisseur: string; adresse
   const refus = await garde();
   if (refus) return refus;
   const sb = await getSupabaseServerDataClient();
-  // Préparation uniquement : la connexion reste désactivée tant qu'elle n'est pas validée.
+  const actuel = await sb.from("app_log_parametres").select("valeur").eq("cle", "messagerie").maybeSingle();
+  const deja = (actuel.data?.valeur ?? {}) as { connectee?: boolean; note?: string };
   const res = await sb.from("app_log_parametres").upsert({
     cle: "messagerie",
     valeur: {
-      connectee: false,
+      connectee: Boolean(deja.connectee),
       fournisseur: input.fournisseur || null,
       adresse: input.adresse.trim() || null,
       filtre: input.filtre.trim() || null,
-      note: "Préparé — non connecté",
+      note: deja.connectee ? (deja.note ?? "Connectée") : "Préparé — non connecté",
     },
     updated_at: new Date().toISOString(),
   });
   if (res.error) return { ok: false, error: res.error.message };
   revalider();
   return { ok: true, error: null };
+}
+
+/** Relève les e-mails Zalagh Voyages de s.abderrazzaq@frmt.ma et propose les vols à validation. */
+export async function releverBilletsZalaghAction(): Promise<LogResult> {
+  const refus = await garde();
+  if (refus) return refus;
+  try {
+    const r = await releverBilletsZalagh();
+    revalider();
+    return {
+      ok: true,
+      error: null,
+      info: `${r.crees} billet(s) proposé(s) à validation, ${r.ignores} déjà connu(s), ${r.sansVol} message(s) sans vol reconnu.`,
+    };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    v3LogError("releverBilletsZalagh", msg);
+    return { ok: false, error: msg };
+  }
 }
 
 export async function saveSignatureAction(input: { nom: string; titre: string }): Promise<LogResult> {

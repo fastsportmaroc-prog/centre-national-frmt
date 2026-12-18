@@ -4,7 +4,7 @@ import { useState } from "react";
 import { saveEtablissementAction, saveMessagerieAction, saveSignatureAction, type LogEtablissementInput } from "@/v3/lib/logistique-actions";
 import { logDH, type LogEtablissement } from "@/v3/lib/logistique-types";
 import type { LogCtx } from "./LogistiqueView";
-import { Champ, Feuille, MUTED, ROUGE, Section, VERT } from "./ui";
+import { Champ, Feuille, MUTED, Section, VERT } from "./ui";
 
 const depuis = (e: LogEtablissement | null): LogEtablissementInput => ({
   id: e?.id ?? null,
@@ -65,7 +65,13 @@ export function ParametresOnglet({ load, rafraichir }: LogCtx) {
 
       <Section titre="Messagerie des billets d'avion">
         <p className="lg-info">
-          Préparée mais <b style={{ color: ROUGE }}>non connectée</b>. Après votre validation, la boîte indiquée sera lue en lecture seule : seuls les e-mails correspondant au filtre (billets, e-tickets) seront analysés, puis proposés à validation dans « Billets d'avion ». Aucun e-mail ne sera envoyé, déplacé ou supprimé.
+          {load.messagerie.connectee ? (
+            <>Connectée en lecture seule à {load.messagerie.adresse}. {load.messagerie.note}</>
+          ) : (
+            <>
+              Boîte Google <b>s.abderrazzaq@frmt.ma</b>. Seuls les e-mails Zalagh Voyages sont lus, puis proposés à validation. Aucun e-mail n'est envoyé, déplacé ou supprimé.
+            </>
+          )}
         </p>
         <div className="lg-grille-3">
           <Champ label="Fournisseur">
@@ -84,10 +90,10 @@ export function ParametresOnglet({ load, rafraichir }: LogCtx) {
           </Champ>
         </div>
         <div className="lg-ligne-actions">
-          <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" disabled title="Activation après validation">
-            Connecter (bientôt)
-          </button>
-          <button type="button" className="v3-btn v3-btn-primary v3-btn-compact" onClick={() => void run(saveMessagerieAction(mail), "Préférences enregistrées (connexion toujours inactive).")}>
+          <a className="v3-btn v3-btn-ghost v3-btn-compact" href="/auth/gmail/start" aria-disabled={!load.messagerie.oauthPret} style={load.messagerie.oauthPret ? undefined : { pointerEvents: "none", opacity: 0.55 }}>
+            {load.messagerie.connectee ? "Reconnecter Gmail" : "Connecter Gmail"}
+          </a>
+          <button type="button" className="v3-btn v3-btn-primary v3-btn-compact" onClick={() => void run(saveMessagerieAction(mail), "Préférences enregistrées.")}>
             Enregistrer
           </button>
         </div>

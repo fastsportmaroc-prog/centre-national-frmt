@@ -137,7 +137,15 @@ export type LogPersonne = {
 
 export type LogJournal = { id: number; lettreId: string | null; reference: string | null; action: string; detail: unknown; createdAt: string };
 
-export type LogMessagerie = { connectee: boolean; fournisseur: string | null; adresse: string | null; filtre: string | null; note: string | null };
+export type LogMessagerie = {
+  connectee: boolean;
+  fournisseur: string | null;
+  adresse: string | null;
+  filtre: string | null;
+  note: string | null;
+  /** Les identifiants OAuth Google sont présents sur le serveur. Le jeton n'est jamais envoyé au navigateur. */
+  oauthPret: boolean;
+};
 
 export type LogLoad = {
   ready: boolean;

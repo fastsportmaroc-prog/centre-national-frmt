@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { saveBilletsAction, supprimerBilletAction, type LogBilletInput } from "@/v3/lib/logistique-actions";
+import { releverBilletsZalaghAction, saveBilletsAction, supprimerBilletAction, type LogBilletInput } from "@/v3/lib/logistique-actions";
 import { logAnalyserEmailBillet, logRapprocherPersonne } from "@/v3/lib/logistique-billets";
 import { logDate, type LogBillet, type LogPersonne } from "@/v3/lib/logistique-types";
 import type { LogCtx } from "./LogistiqueView";
@@ -225,10 +225,42 @@ export function BilletsOnglet({ load, rafraichir }: LogCtx) {
     <div className="lg-stack">
       <section className="lg-section lg-connexion">
         <div>
-          <p className="lg-section-titre">Boîte de réception des billets</p>
+          <p className="lg-section-titre">Boîte Zalagh Voyages</p>
           <p className="lg-muted" style={{ margin: 0 }}>
-            {load.messagerie.adresse ? `${load.messagerie.adresse} · ` : ""}connexion préparée, <b style={{ color: ROUGE }}>non connectée</b> — en attendant, collez le texte de l'e-mail ci-dessous.
+            {load.messagerie.connectee ? (
+              <>Lecture seule de s.abderrazzaq@frmt.ma. {load.messagerie.note}</>
+            ) : load.messagerie.oauthPret ? (
+              <>Google Workspace prêt. Autorisez la lecture des e-mails Zalagh Voyages. Rien n'est envoyé, déplacé ou supprimé.</>
+            ) : (
+              <>
+                La boîte est sur Google, mais les identifiants OAuth ne sont pas encore sur le serveur. Le collage d'e-mail reste disponible.
+              </>
+            )}
           </p>
+        </div>
+        <div className="lg-ligne-actions">
+          {load.messagerie.connectee ? (
+            <button
+              type="button"
+              className="v3-btn v3-btn-primary v3-btn-compact"
+              disabled={pending}
+              onClick={() => {
+                setPending(true);
+                setMsg(null);
+                void releverBilletsZalaghAction().then((r) => {
+                  setPending(false);
+                  setMsg(r.ok ? { ok: true, t: r.info ?? "Relève terminée." } : { ok: false, t: r.error ?? "Erreur." });
+                  if (r.ok) rafraichir();
+                });
+              }}
+            >
+              Relever les billets Zalagh
+            </button>
+          ) : (
+            <a className="v3-btn v3-btn-primary v3-btn-compact" href="/auth/gmail/start" aria-disabled={!load.messagerie.oauthPret} style={load.messagerie.oauthPret ? undefined : { pointerEvents: "none", opacity: 0.55 }}>
+              Connecter s.abderrazzaq@frmt.ma
+            </a>
+          )}
         </div>
       </section>
 
