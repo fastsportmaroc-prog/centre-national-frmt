@@ -22,11 +22,25 @@ export function V3Shell({ children, role, acces }: { children: React.ReactNode; 
   const name = brut && !brut.includes("@") && /\s/.test(brut) ? v3NomLibre(brut) || brut : brut || user?.email || "Compte";
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [menuCompte, setMenuCompte] = useState(false);
+  const [menuRubriques, setMenuRubriques] = useState(false);
 
   useEffect(() => {
     setPendingHref(null);
     setMenuCompte(false);
+    setMenuRubriques(false);
   }, [pathname]);
+
+  // Barre du bas : si le compte a beaucoup de rubriques, seules Effectif, Programme et Compétition restent
+  // visibles ; les autres passent dans un menu déroulant « Rubriques ».
+  const barre = items.filter((i) => !i.horsBarre);
+  const FIXES = ["/v3/presence", "/v3/programme", "/v3/competition"];
+  const compact = barre.length > 5;
+  const barreFixes = compact ? barre.filter((i) => FIXES.includes(i.href)) : barre;
+  const barreMenu = compact ? barre.filter((i) => !FIXES.includes(i.href)) : [];
+  const menuActif = barreMenu.some((i) => isActiveHref(i.href));
+  function isActiveHref(href: string) {
+    return pathname === href || pathname.startsWith(`${href}/`);
+  }
 
   useEffect(() => {
     if (!menuCompte) return;
@@ -146,8 +160,25 @@ export function V3Shell({ children, role, acces }: { children: React.ReactNode; 
       </div>
 
       {pendingHref ? <div className="v3-progress" aria-hidden="true" /> : null}
+      {menuRubriques ? <div className="v3-pop-backdrop" onClick={() => setMenuRubriques(false)} aria-hidden="true" /> : null}
+      {menuRubriques && barreMenu.length > 0 ? (
+        <div className="v3-rub-panel" role="menu" aria-label="Rubriques">
+          {barreMenu.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              prefetch
+              role="menuitem"
+              onClick={() => onNav(item.href)}
+              data-active={isActive(item.href) ? "true" : "false"}
+            >
+              <span>{item.emoji}</span> {item.label}
+            </Link>
+          ))}
+        </div>
+      ) : null}
       <nav className="v3-nav" aria-label="Navigation CNE">
-        {items.filter((i) => !i.horsBarre).map((item) => {
+        {barreFixes.map((item) => {
           const active = isActive(item.href);
           return (
             <Link
@@ -158,10 +189,22 @@ export function V3Shell({ children, role, acces }: { children: React.ReactNode; 
               data-active={active ? "true" : "false"}
             >
               <span className="v3-nav-emoji">{item.emoji}</span>
-              <span className="v3-nav-label">{items.filter((i) => !i.horsBarre).length > 5 ? item.court ?? item.label : item.label}</span>
+              <span className="v3-nav-label">{compact ? item.court ?? item.label : item.label}</span>
             </Link>
           );
         })}
+        {compact && barreMenu.length > 0 ? (
+          <button
+            type="button"
+            className="v3-nav-more"
+            aria-expanded={menuRubriques}
+            data-active={menuActif || menuRubriques ? "true" : "false"}
+            onClick={() => setMenuRubriques((v) => !v)}
+          >
+            <span className="v3-nav-emoji">{menuRubriques ? "✕" : "☰"}</span>
+            <span className="v3-nav-label">Rubriques</span>
+          </button>
+        ) : null}
       </nav>
     </div>
   );
