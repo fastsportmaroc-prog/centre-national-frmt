@@ -238,6 +238,16 @@ export async function releverBilletsZalagh(): Promise<ReleveZalagh> {
     })),
   ];
 
+  // nettoyage : les propositions automatiques non validées qui ne sont que des réservations (pas de billet émis)
+  const purge = await sb
+    .from("app_log_billets")
+    .delete()
+    .eq("source", "email")
+    .eq("statut", "a_valider")
+    .not("billet_emis", "is", true);
+  if (purge.error) v3LogError("gmail purge reservations", purge.error.message);
+  for (const [cle, v] of [...connus]) if (!v.billet_emis) connus.delete(cle);
+
   let crees = 0;
   let ignores = 0;
   let sansVol = 0;
@@ -285,6 +295,11 @@ export async function releverBilletsZalagh(): Promise<ReleveZalagh> {
       sansVol += 1;
       continue;
     }
+    // seuls les billets réellement émis (section « BILLET D'AVION » avec n° de billet) sont pris en compte
+    if (!infos.billets.length) {
+      sansVol += 1;
+      continue;
+    }
 
     let premier = true;
     for (const s of segments) {
@@ -295,6 +310,7 @@ export async function releverBilletsZalagh(): Promise<ReleveZalagh> {
       const emis = billetsCompagnie.length > 0;
       const prix = premier ? infos.prixTtc : null;
       const existant = connus.get(cleDoublon);
+      if (!existant && !emis) continue; // vol sans billet émis : réservation seulement, ignoré
       if (existant) {
         // même vol déjà connu : on complète seulement ce qui manquait (prix, billet émis), sans toucher au statut ni au paiement
         const patch: Record<string, unknown> = {};
