@@ -2,16 +2,26 @@ import "server-only";
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
-import { logAnalyserEmailBillet, logRapprocherPersonne } from "./logistique-billets";
+import {
+  logAnalyserEmailBillet,
+  logCompleterSegmentAmadeus,
+  logDossierZalagh,
+  logExtraireInfosBillet,
+  logPassagerCible,
+  logRapprocherPersonne,
+} from "./logistique-billets";
 import type { LogPersonne } from "./logistique-types";
 import { v3LogError } from "./log";
 
 /** Seule boîte autorisée à alimenter les billets. */
 export const GMAIL_BOITE = "s.abderrazzaq@frmt.ma";
 
-/** Expéditeurs Zalagh Voyages, 120 derniers jours. Lecture seule. */
-export const ZALAGH_REQUETE =
-  "(from:zalaghvoyages.com OR from:zalaghvoyages@gmail.com OR from:contact@zalaghvoyages.com OR from:pdg@zalaghvoyages.com) newer_than:120d";
+/**
+ * Mails Zalagh Voyages : transferts de l'agence + « Travel Document » Amadeus (envoyés au nom de l'agence).
+ * Début de l'activité : 17 décembre 2026. Lecture seule.
+ */
+export const ZALAGH_DEPUIS = "2026/12/17";
+export const ZALAGH_REQUETE = `(from:zalaghvoyages.com OR from:zalaghvoyages@gmail.com OR from:contact@zalaghvoyages.com OR from:pdg@zalaghvoyages.com OR from:zalagh.loubna@gmail.com OR from:noreply@doc.mail.amadeus.com) after:${ZALAGH_DEPUIS}`;
 
 const SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 const AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -161,28 +171,45 @@ function entete(headers: { name?: string; value?: string }[] | undefined, nom: s
   return headers?.find((h) => h.name?.toLowerCase() === nom.toLowerCase())?.value ?? "";
 }
 
-export type ReleveZalagh = { crees: number; ignores: number; sansVol: number; lus: number };
+export type ReleveZalagh = { crees: number; ignores: number; sansVol: number; lus: number; misAJour: number };
+
+type Existant = { id: string; prix_ttc: number | null; billet_emis: boolean | null; numero_billet: string | null };
+
+async function listerMessages(access: string): Promise<{ id: string }[]> {
+  const out: { id: string }[] = [];
+  let pageToken = "";
+  for (let page = 0; page < 6; page++) {
+    const url = `${API}/messages?maxResults=50&q=${encodeURIComponent(ZALAGH_REQUETE)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`;
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${access}` } });
+    const json = (await res.json()) as { messages?: { id: string }[]; nextPageToken?: string; error?: { message?: string } };
+    if (!res.ok) throw new Error(json.error?.message || "Lecture Gmail impossible.");
+    out.push(...(json.messages ?? []));
+    if (!json.nextPageToken) break;
+    pageToken = json.nextPageToken;
+  }
+  return out;
+}
 
 export async function releverBilletsZalagh(): Promise<ReleveZalagh> {
   const access = await jetonAcces();
-  const liste = await fetch(`${API}/messages?maxResults=30&q=${encodeURIComponent(ZALAGH_REQUETE)}`, {
-    headers: { Authorization: `Bearer ${access}` },
-  });
-  const page = (await liste.json()) as { messages?: { id: string }[]; error?: { message?: string } };
-  if (!liste.ok) throw new Error(page.error?.message || "Lecture Gmail impossible.");
-  const messages = page.messages ?? [];
+  const messages = await listerMessages(access);
 
   const sb = await getSupabaseServerDataClient();
   const { data: deja, error: errDeja } = await sb
     .from("app_log_billets")
-    .select("pnr, numero_vol, date_vol, nom_passager, extrait")
+    .select("id, pnr, numero_vol, date_vol, nom_passager, extrait, prix_ttc, billet_emis, numero_billet")
     .eq("source", "email");
   if (errDeja) throw new Error(errDeja.message);
-  const connus = new Set(
-    (deja ?? []).map((b) =>
-      `${String((b.extrait as { gmailId?: string } | null)?.gmailId ?? "")}|${String(b.pnr ?? "")}|${String(b.numero_vol ?? "")}|${String(b.date_vol ?? "")}|${String(b.nom_passager ?? "")}`.toLowerCase(),
-    ),
-  );
+  const connus = new Map<string, Existant>();
+  for (const b of deja ?? []) {
+    const cle = `|${String(b.pnr ?? "")}|${String(b.numero_vol ?? "")}|${String(b.date_vol ?? "")}|${String(b.nom_passager ?? "")}`.toLowerCase();
+    connus.set(cle, {
+      id: String(b.id),
+      prix_ttc: b.prix_ttc == null ? null : Number(b.prix_ttc),
+      billet_emis: b.billet_emis as boolean | null,
+      numero_billet: (b.numero_billet as string | null) ?? null,
+    });
+  }
 
   const { data: joueurs } = await sb.from("joueurs").select("id, prenom, nom");
   const { data: coachs } = await sb.from("entraineurs").select("id, prenom, nom");
@@ -214,6 +241,7 @@ export async function releverBilletsZalagh(): Promise<ReleveZalagh> {
   let crees = 0;
   let ignores = 0;
   let sansVol = 0;
+  let misAJour = 0;
   for (const msg of messages) {
     const det = await fetch(`${API}/messages/${msg.id}?format=full`, { headers: { Authorization: `Bearer ${access}` } });
     const mail = (await det.json()) as {
@@ -230,17 +258,65 @@ export async function releverBilletsZalagh(): Promise<ReleveZalagh> {
     collecter(mail.payload, corps);
     const texte = (corps.plain.join("\n") || htmlVersTexte(corps.html.join("\n"))).slice(0, 20000);
     const sujet = entete(mail.payload?.headers, "Subject");
+    const expediteur = entete(mail.payload?.headers, "From").toLowerCase();
+    // Les « Travel Document » Amadeus viennent de n'importe quelle agence : on ne garde que Zalagh Voyages.
+    if (expediteur.includes("amadeus") && !/ZALAGH\s+VOYAGES/i.test(texte)) {
+      sansVol += 1;
+      continue;
+    }
     const recu = mail.internalDate ? new Date(Number(mail.internalDate)).toISOString() : new Date().toISOString();
-    const segments = logAnalyserEmailBillet(`${sujet}\n${texte}`);
+
+    const infos = logExtraireInfosBillet(texte);
+    const cible = logPassagerCible(sujet, infos);
+    const dossier = logDossierZalagh(texte);
+    const brutsSegments = logAnalyserEmailBillet(`${sujet}\n${texte}`);
+    // un seul passager par mail (celui du billet / de l'objet) : on déduplique les vols
+    const vus = new Set<string>();
+    const segments = brutsSegments
+      .filter((s) => {
+        const k = `${s.numeroVol}|${s.dateVol}`;
+        if (vus.has(k)) return false;
+        vus.add(k);
+        return true;
+      })
+      .map((s) => logCompleterSegmentAmadeus(texte, { ...s, nomPassager: cible || s.nomPassager, pnr: s.pnr || dossier }))
+      .sort((a, b) => (a.dateVol || "").localeCompare(b.dateVol || ""));
     if (!segments.length) {
       sansVol += 1;
       continue;
     }
+
+    let premier = true;
     for (const s of segments) {
-      const cleMetier = `${msg.id}|${s.pnr}|${s.numeroVol}|${s.dateVol}|${s.nomPassager}`.toLowerCase();
       const cleDoublon = `|${s.pnr}|${s.numeroVol}|${s.dateVol}|${s.nomPassager}`.toLowerCase();
-      if ([...connus].some((c) => c === cleMetier || c.endsWith(cleDoublon))) {
-        ignores += 1;
+      const code = s.numeroVol.slice(0, 2);
+      const billetsCompagnie = infos.billets.filter((b) => b.compagnie === code);
+      const numeroBillet = billetsCompagnie.map((b) => b.numero).join(" ; ") || null;
+      const emis = billetsCompagnie.length > 0;
+      const prix = premier ? infos.prixTtc : null;
+      const existant = connus.get(cleDoublon);
+      if (existant) {
+        // même vol déjà connu : on complète seulement ce qui manquait (prix, billet émis), sans toucher au statut ni au paiement
+        const patch: Record<string, unknown> = {};
+        if (emis && !existant.billet_emis) {
+          patch.billet_emis = true;
+          patch.numero_billet = numeroBillet;
+        }
+        if (prix != null && existant.prix_ttc == null) {
+          patch.prix_ttc = prix;
+          patch.prix_par_personne = infos.prixParPersonne;
+          patch.devise = infos.devise;
+        }
+        if (Object.keys(patch).length) {
+          patch.updated_at = new Date().toISOString();
+          const up = await sb.from("app_log_billets").update(patch).eq("id", existant.id);
+          if (up.error) v3LogError("gmail billet maj", up.error.message);
+          else {
+            misAJour += 1;
+            connus.set(cleDoublon, { ...existant, prix_ttc: (patch.prix_ttc as number | undefined) ?? existant.prix_ttc, billet_emis: (patch.billet_emis as boolean | undefined) ?? existant.billet_emis });
+          }
+        } else ignores += 1;
+        premier = false;
         continue;
       }
       const p = logRapprocherPersonne(s.nomPassager, personnes);
@@ -266,14 +342,21 @@ export async function releverBilletsZalagh(): Promise<ReleveZalagh> {
         extrait: { gmailId: msg.id, confiance: s.confiance },
         statut: "a_valider",
         utiliser_pour_presence: (p?.type ?? "staff") === "staff",
+        prix_ttc: prix,
+        prix_par_personne: prix != null ? infos.prixParPersonne : false,
+        devise: prix != null ? infos.devise : null,
+        numero_billet: numeroBillet,
+        billet_emis: emis,
+        paiement_statut: "a_payer",
         updated_at: new Date().toISOString(),
       });
       if (ins.error) {
         v3LogError("gmail billet", ins.error.message);
         continue;
       }
-      connus.add(cleMetier);
+      connus.set(cleDoublon, { id: "", prix_ttc: prix, billet_emis: emis, numero_billet: numeroBillet });
       crees += 1;
+      premier = false;
     }
   }
 
@@ -284,11 +367,11 @@ export async function releverBilletsZalagh(): Promise<ReleveZalagh> {
     fournisseur: "gmail",
     adresse: GMAIL_BOITE,
     filtre: ZALAGH_REQUETE,
-    note: `Dernière relève : ${crees} proposé(s), ${ignores} déjà connu(s), ${sansVol} sans vol — ${new Date().toLocaleString("fr-MA", { timeZone: "Africa/Casablanca" })}`,
+    note: `Dernière relève : ${crees} proposé(s), ${misAJour} complété(s), ${ignores} déjà connu(s), ${sansVol} sans vol — ${new Date().toLocaleString("fr-MA", { timeZone: "Africa/Casablanca" })}`,
   });
   await sb.from("app_log_journal").insert({
     action: "releve_zalagh",
-    detail: { crees, ignores, sansVol, lus: messages.length },
+    detail: { crees, ignores, sansVol, misAJour, lus: messages.length },
   });
-  return { crees, ignores, sansVol, lus: messages.length };
+  return { crees, ignores, sansVol, misAJour, lus: messages.length };
 }

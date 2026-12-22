@@ -357,7 +357,7 @@ export async function releverBilletsZalaghAction(): Promise<LogResult> {
     return {
       ok: true,
       error: null,
-      info: `${r.crees} billet(s) proposé(s) à validation, ${r.ignores} déjà connu(s), ${r.sansVol} message(s) sans vol reconnu.`,
+      info: `${r.crees} billet(s) proposé(s) à validation, ${r.misAJour} complété(s) (prix / billet émis), ${r.ignores} déjà connu(s), ${r.sansVol} message(s) sans vol reconnu.`,
     };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -399,8 +399,20 @@ export type LogBilletInput = {
   notes: string;
   utiliserPourPresence: boolean;
   statut: "a_valider" | "valide" | "rejete";
+  prixTtc: string;
+  prixParPersonne: boolean;
+  numeroBillet: string;
+  billetEmis: boolean;
+  paiementStatut: "a_payer" | "partiel" | "paye";
+  payeLe: string;
+  montantPaye: string;
   extrait?: unknown;
 };
+
+function nombreOuNull(v: string): number | null {
+  const x = Number(String(v ?? "").replace(/\s/g, "").replace(",", "."));
+  return String(v ?? "").trim() !== "" && Number.isFinite(x) && x >= 0 ? x : null;
+}
 
 function billetRow(b: LogBilletInput) {
   const p = personneCols(b.beneficiaireType, b.personneKey, b.nomLibre);
@@ -422,7 +434,14 @@ function billetRow(b: LogBilletInput) {
     notes: b.notes.trim() || null,
     utiliser_pour_presence: b.utiliserPourPresence,
     statut: b.statut,
-    extrait: b.extrait ?? null,
+    prix_ttc: nombreOuNull(b.prixTtc),
+    prix_par_personne: b.prixParPersonne,
+    numero_billet: b.numeroBillet.trim() || null,
+    billet_emis: b.billetEmis,
+    paiement_statut: b.paiementStatut === "paye" || b.paiementStatut === "partiel" ? b.paiementStatut : "a_payer",
+    paye_le: ISO.test(b.payeLe) ? b.payeLe : null,
+    montant_paye: nombreOuNull(b.montantPaye),
+    ...(b.extrait !== undefined ? { extrait: b.extrait } : {}),
     updated_at: new Date().toISOString(),
   };
 }

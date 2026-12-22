@@ -106,6 +106,16 @@ export type LogBillet = {
   statut: "a_valider" | "valide" | "rejete";
   utiliserPourPresence: boolean;
   notes: string | null;
+  /** Prix TTC du dossier (porté par le premier segment) lu sur le mail Zalagh Voyages. */
+  prixTtc: number | null;
+  prixParPersonne: boolean;
+  devise: string | null;
+  numeroBillet: string | null;
+  /** true = billet émis (section BILLET du mail) ; false = simple réservation. */
+  billetEmis: boolean;
+  paiementStatut: "a_payer" | "partiel" | "paye";
+  payeLe: string | null;
+  montantPaye: number | null;
 };
 
 export type LogPresence = {

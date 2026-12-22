@@ -39,6 +39,7 @@ const COMPAGNIES: Record<string, string> = {
   AT: "Royal Air Maroc", AF: "Air France", TO: "Transavia France", HV: "Transavia", FR: "Ryanair", U2: "easyJet",
   IB: "Iberia", VY: "Vueling", TK: "Turkish Airlines", EK: "Emirates", QR: "Qatar Airways", LH: "Lufthansa",
   BA: "British Airways", SN: "Brussels Airlines", TU: "Tunisair", AH: "Air Algérie", MS: "EgyptAir", ET: "Ethiopian Airlines",
+  TS: "Air Transat", AC: "Air Canada", LX: "Swiss", OS: "Austrian Airlines", AZ: "ITA Airways", UA: "United Airlines", DL: "Delta", AA: "American Airlines", WS: "WestJet",
   KL: "KLM", TP: "TAP Air Portugal", UX: "Air Europa", "3O": "Air Arabia Maroc", W6: "Wizz Air", SV: "Saudia", EY: "Etihad",
 };
 
@@ -177,4 +178,85 @@ export function logRapprocherPersonne(nomLu: string, personnes: LogPersonne[]): 
     if (communs >= 2 && (!meilleur || score > meilleur.score)) meilleur = { p, score };
   }
   return meilleur?.p ?? null;
+}
+
+
+// ---------------------------------------------------------------------------
+// Mails Zalagh Voyages (transferts + « Travel Document » Amadeus)
+// ---------------------------------------------------------------------------
+
+export type LogInfosBillet = {
+  /** Prix TTC lu en haut du mail (« Prix TTC : 22440.00 dhs »). */
+  prixTtc: number | null;
+  prixParPersonne: boolean;
+  devise: string | null;
+  /** Billets émis : section « BILLET D'AVION » (BILLET: AT/ETKT 147 9255848092 POUR NOM/PRENOM). */
+  billets: { compagnie: string; numero: string; passager: string }[];
+  emis: boolean;
+};
+
+export function logExtraireInfosBillet(texte: string): LogInfosBillet {
+  const brut = texte.replace(/\r/g, "");
+  const px = brut.match(/Prix\s+(?:TTC|TC)(\s+par\s+personne)?\s*:?\s*(\d[\d ]*(?:[.,]\d{1,2})?)\s*(dhs?|mad|eur|€|chf|usd)?/i);
+  let prixTtc: number | null = null;
+  if (px?.[2]) {
+    const v = Number(px[2].replace(/\s/g, "").replace(",", "."));
+    prixTtc = Number.isFinite(v) && v > 0 ? v : null;
+  }
+  const devRaw = (px?.[3] ?? "").toLowerCase();
+  const devise = prixTtc == null ? null : devRaw.startsWith("dh") || devRaw === "mad" || !devRaw ? "MAD" : devRaw === "€" ? "EUR" : devRaw.toUpperCase();
+
+  const billets: LogInfosBillet["billets"] = [];
+  for (const m of brut.matchAll(/BILLET\s*:\s*([A-Z0-9]{2})\/ETKT\s+(\d{3})\s+(\d{10})[^\n]*?POUR\s+([^\n]+)/gi)) {
+    billets.push({ compagnie: m[1]!.toUpperCase(), numero: `${m[2]} ${m[3]}`, passager: m[4]!.replace(/\s+/g, " ").trim() });
+  }
+  return { prixTtc, prixParPersonne: Boolean(px?.[1]), devise, billets, emis: billets.length > 0 };
+}
+
+/** Passager réellement concerné par le mail : ligne « POUR NOM/PRENOM » du billet, sinon début de l'objet. Retourne « PRÉNOM NOM ». */
+export function logPassagerCible(sujet: string, infos: LogInfosBillet): string {
+  const brut = infos.billets[0]?.passager ?? sujet.replace(/^\s*(?:(?:fwd|tr|re|siege)\s*:\s*)+/i, "");
+  const m = brut.match(/^([A-Z][A-Z' -]{1,30})\/([A-Z][A-Z' -]{1,30}?)(?:\s+(?:MR|MRS|MS|MISS|MME|MLLE|M))?(?=\s|$)/);
+  if (!m) return "";
+  return `${m[2]!.trim()} ${m[1]!.trim()}`;
+}
+
+const PAYS_MAROC = "MA";
+const VILLES_IATA: Record<string, string> = {
+  CASABLANCA: "CMN", RABAT: "RBA", MARRAKECH: "RAK", FES: "FEZ", FEZ: "FEZ", TANGER: "TNG", TANGIER: "TNG", AGADIR: "AGA", OUJDA: "OUD",
+  GENEVA: "GVA", GENEVE: "GVA", ZURICH: "ZRH", PARIS: "CDG", LYON: "LYS", MARSEILLE: "MRS", NICE: "NCE", MADRID: "MAD", BARCELONA: "BCN",
+  MONTREAL: "YUL", "PUNTA CANA": "PUJ", MIAMI: "MIA", "LOS ANGELES": "LAX", "SAN FRANCISCO": "SFO", BRUSSELS: "BRU", AMSTERDAM: "AMS",
+  ISTANBUL: "IST", DUBAI: "DXB", DOHA: "DOH", LONDON: "LHR", LISBON: "LIS", ROME: "FCO", MILAN: "MXP", NANTES: "NTE", LEIPZIG: "LEI",
+};
+
+/** Complète origine / destination / sens à partir des lignes « DEPART: VILLE, CC (…) » et « ARRIVEE: VILLE, CC (…) » du format Amadeus. */
+export function logCompleterSegmentAmadeus(texte: string, seg: LogSegmentLu): LogSegmentLu {
+  const lignes = texte.replace(/\r/g, "").split("\n");
+  const idx = lignes.findIndex((l) => new RegExp(`VOL\\s+${seg.numeroVol.slice(0, 2)}\\s*${seg.numeroVol.slice(2)}\\b`).test(l));
+  if (idx < 0) return seg;
+  const bloc = lignes.slice(idx, idx + 8).join("\n");
+  const dep = bloc.match(/DEPART\s*:\s*([^,\n]+),\s*([A-Z]{2})\b/);
+  const arr = bloc.match(/ARRIVEE\s*:\s*([^,\n]+),\s*([A-Z]{2})\b/);
+  if (!dep || !arr) return seg;
+  const origine = seg.origine || VILLES_IATA[dep[1]!.trim()] || "";
+  const destination = seg.destination || VILLES_IATA[arr[1]!.trim()] || "";
+  const depMa = dep[2] === PAYS_MAROC;
+  const arrMa = arr[2] === PAYS_MAROC;
+  const sens: LogSegmentLu["sens"] = arrMa && !depMa ? "aller" : depMa && !arrMa ? "retour" : seg.sens;
+  const hDep = bloc.match(/DEPART\s*:[^\n]*?\b(\d{2}:\d{2})\s*$/m)?.[1] ?? "";
+  const hArr = bloc.match(/ARRIVEE\s*:[^\n]*?\b(\d{2}:\d{2})\s*$/m)?.[1] ?? "";
+  return {
+    ...seg,
+    origine,
+    destination,
+    sens,
+    heureDepart: hDep || seg.heureDepart,
+    heureArrivee: hArr || seg.heureArrivee,
+    confiance: Math.min(1, seg.confiance + (origine && destination ? 0.1 : 0)),
+  };
+}
+
+/** Référence de dossier des mails Zalagh / Amadeus : « REF. DE DOSSIER: 7DS25K ». */
+export function logDossierZalagh(texte: string): string {
+  return texte.match(/REF\.?\s+DE\s+DOSSIER\s*:\s*([A-Z0-9]{6})\b/i)?.[1]?.toUpperCase() ?? "";
 }

@@ -195,6 +195,14 @@ export async function loadLogistique(): Promise<LogLoad> {
         statut: (r.statut as LogBillet["statut"]) ?? "a_valider",
         utiliserPourPresence: Boolean(r.utiliser_pour_presence),
         notes: s(r.notes),
+        prixTtc: r.prix_ttc == null ? null : n(r.prix_ttc),
+        prixParPersonne: Boolean(r.prix_par_personne),
+        devise: s(r.devise),
+        numeroBillet: s(r.numero_billet),
+        billetEmis: Boolean(r.billet_emis),
+        paiementStatut: r.paiement_statut === "paye" || r.paiement_statut === "partiel" ? r.paiement_statut : "a_payer",
+        payeLe: s(r.paye_le),
+        montantPaye: r.montant_paye == null ? null : n(r.montant_paye),
       };
     });
 

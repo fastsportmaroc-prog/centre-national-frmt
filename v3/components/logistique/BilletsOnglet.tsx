@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { releverBilletsZalaghAction, saveBilletsAction, supprimerBilletAction, type LogBilletInput } from "@/v3/lib/logistique-actions";
-import { logAnalyserEmailBillet, logRapprocherPersonne } from "@/v3/lib/logistique-billets";
+import { logAnalyserEmailBillet, logCompleterSegmentAmadeus, logDossierZalagh, logExtraireInfosBillet, logPassagerCible, logRapprocherPersonne } from "@/v3/lib/logistique-billets";
 import { logDate, type LogBillet, type LogPersonne } from "@/v3/lib/logistique-types";
 import type { LogCtx } from "./LogistiqueView";
 import { Champ, Feuille, MUTED, ROUGE, Section, VERT } from "./ui";
@@ -30,7 +30,23 @@ const vide = (): BilletEdit => ({
   notes: "",
   utiliserPourPresence: true,
   statut: "a_valider",
+  prixTtc: "",
+  prixParPersonne: false,
+  numeroBillet: "",
+  billetEmis: false,
+  paiementStatut: "a_payer",
+  payeLe: "",
+  montantPaye: "",
 });
+
+const mad = (n: number | null | undefined, devise?: string | null) =>
+  n == null ? "—" : `${n.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} ${!devise || devise === "MAD" ? "dhs" : devise}`;
+
+const PAIEMENT: Record<LogBillet["paiementStatut"], { l: string; bg: string; c: string }> = {
+  a_payer: { l: "À payer", bg: "#fee2e2", c: ROUGE },
+  partiel: { l: "Payé en partie", bg: "#fef3c7", c: "#b45309" },
+  paye: { l: "Payé", bg: "#dcfce7", c: VERT },
+};
 
 function depuisBillet(b: LogBillet): BilletEdit {
   return {
@@ -54,6 +70,13 @@ function depuisBillet(b: LogBillet): BilletEdit {
     notes: b.notes ?? "",
     utiliserPourPresence: b.utiliserPourPresence,
     statut: b.statut,
+    prixTtc: b.prixTtc == null ? "" : String(b.prixTtc),
+    prixParPersonne: b.prixParPersonne,
+    numeroBillet: b.numeroBillet ?? "",
+    billetEmis: b.billetEmis,
+    paiementStatut: b.paiementStatut,
+    payeLe: b.payeLe ?? "",
+    montantPaye: b.montantPaye == null ? "" : String(b.montantPaye),
   };
 }
 
@@ -142,6 +165,34 @@ function BilletForm({ b, personnes, onChange, onRemove }: { b: BilletEdit; perso
           </Champ>
         ) : null}
       </div>
+      <p className="lg-section-titre" style={{ margin: "8px 0 0" }}>Prix et paiement (administrateur)</p>
+      <div className="lg-grille-3">
+        <Champ label={b.prixParPersonne ? "Prix TTC par personne (dhs)" : "Prix TTC du dossier (dhs)"}>
+          <input className="v3-input" inputMode="decimal" value={b.prixTtc} onChange={(e) => onChange({ prixTtc: e.target.value })} />
+        </Champ>
+        <Champ label="N° de billet">
+          <input className="v3-input" value={b.numeroBillet} onChange={(e) => onChange({ numeroBillet: e.target.value })} />
+        </Champ>
+        <Champ label="Billet">
+          <select className="v3-input" value={b.billetEmis ? "emis" : "resa"} onChange={(e) => onChange({ billetEmis: e.target.value === "emis" })}>
+            <option value="emis">Billet émis (confirmé)</option>
+            <option value="resa">Réservation seulement</option>
+          </select>
+        </Champ>
+        <Champ label="Paiement">
+          <select className="v3-input" value={b.paiementStatut} onChange={(e) => onChange({ paiementStatut: e.target.value as BilletEdit["paiementStatut"], ...(e.target.value === "paye" && !b.payeLe ? { payeLe: new Date().toISOString().slice(0, 10) } : {}) })}>
+            <option value="a_payer">À payer</option>
+            <option value="partiel">Payé en partie</option>
+            <option value="paye">Payé</option>
+          </select>
+        </Champ>
+        <Champ label="Date de paiement">
+          <input type="date" className="v3-input" value={b.payeLe} onChange={(e) => onChange({ payeLe: e.target.value })} />
+        </Champ>
+        <Champ label="Montant payé (dhs)">
+          <input className="v3-input" inputMode="decimal" value={b.montantPaye} onChange={(e) => onChange({ montantPaye: e.target.value })} />
+        </Champ>
+      </div>
       <label className="lg-case">
         <input type="checkbox" checked={b.utiliserPourPresence} onChange={(e) => onChange({ utiliserPourPresence: e.target.checked })} />
         <span>
@@ -159,6 +210,36 @@ export function BilletsOnglet({ load, rafraichir }: LogCtx) {
   const [pending, setPending] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [filtre, setFiltre] = useState<"a_valider" | "valide" | "rejete" | "tous">("a_valider");
+  const auto = useRef(false);
+
+  // Relève automatique à l'ouverture de l'onglet (au plus une fois toutes les 10 minutes sur cet appareil).
+  useEffect(() => {
+    if (auto.current || !load.messagerie.connectee) return;
+    auto.current = true;
+    let dernier = 0;
+    try {
+      dernier = Number(window.localStorage.getItem("lg_releve_zalagh") ?? 0);
+    } catch {
+      /* stockage indisponible */
+    }
+    if (Date.now() - dernier < 10 * 60 * 1000) return;
+    try {
+      window.localStorage.setItem("lg_releve_zalagh", String(Date.now()));
+    } catch {
+      /* ignoré */
+    }
+    setPending(true);
+    void releverBilletsZalaghAction().then((r) => {
+      setPending(false);
+      if (r.ok) {
+        const n = /^(\d+) billet\(s\) proposé\(s\)[^,]*, (\d+) complété/.exec(r.info ?? "");
+        if (n && (Number(n[1]) > 0 || Number(n[2]) > 0)) {
+          setMsg({ ok: true, t: `Relève automatique : ${r.info}` });
+          rafraichir();
+        }
+      }
+    });
+  }, [load.messagerie.connectee, rafraichir]);
 
   function analyser() {
     setMsg(null);
@@ -169,8 +250,21 @@ export function BilletsOnglet({ load, rafraichir }: LogCtx) {
       return;
     }
     const sujet = texte.split("\n").find((l) => /^(objet|subject)\s*:/i.test(l))?.replace(/^(objet|subject)\s*:\s*/i, "") ?? "";
+    const infos = logExtraireInfosBillet(texte);
+    const cible = logPassagerCible(sujet, infos);
+    const dossier = logDossierZalagh(texte);
+    const vus = new Set<string>();
+    const complets = segments
+      .filter((s) => {
+        const k = `${s.numeroVol}|${s.dateVol}`;
+        if (vus.has(k)) return false;
+        vus.add(k);
+        return true;
+      })
+      .map((s) => logCompleterSegmentAmadeus(texte, { ...s, nomPassager: cible || s.nomPassager, pnr: s.pnr || dossier }));
     setLus(
-      segments.map((s) => {
+      complets.map((s, i) => {
+        const billetsCie = infos.billets.filter((x) => x.compagnie === s.numeroVol.slice(0, 2));
         const p = logRapprocherPersonne(s.nomPassager, load.personnes);
         return {
           ...vide(),
@@ -189,6 +283,10 @@ export function BilletsOnglet({ load, rafraichir }: LogCtx) {
           source: "email" as const,
           emailSujet: sujet,
           utiliserPourPresence: (p?.type ?? "staff") === "staff",
+          prixTtc: i === 0 && infos.prixTtc != null ? String(infos.prixTtc) : "",
+          prixParPersonne: infos.prixParPersonne,
+          numeroBillet: billetsCie.map((x) => x.numero).join(" ; "),
+          billetEmis: billetsCie.length > 0,
           confiance: s.confiance,
           extrait: s,
         };
@@ -221,6 +319,10 @@ export function BilletsOnglet({ load, rafraichir }: LogCtx) {
   }
 
   const liste = load.billets.filter((b) => filtre === "tous" || b.statut === filtre);
+  const actifs = load.billets.filter((b) => b.statut !== "rejete" && b.prixTtc != null);
+  const totalDu = actifs.reduce((t, b) => t + (b.prixTtc ?? 0), 0);
+  const totalPaye = actifs.reduce((t, b) => t + (b.paiementStatut === "paye" ? (b.montantPaye ?? b.prixTtc ?? 0) : b.paiementStatut === "partiel" ? (b.montantPaye ?? 0) : 0), 0);
+  const nbAPayer = actifs.filter((b) => b.paiementStatut !== "paye").length;
   return (
     <div className="lg-stack">
       <section className="lg-section lg-connexion">
@@ -299,6 +401,15 @@ export function BilletsOnglet({ load, rafraichir }: LogCtx) {
         ) : null}
       </Section>
 
+      {actifs.length ? (
+        <section className="lg-section">
+          <p className="lg-section-titre">Suivi des paiements Zalagh Voyages</p>
+          <p className="lg-muted" style={{ margin: 0 }}>
+            {mad(totalDu)} facturés · <strong style={{ color: VERT }}>{mad(totalPaye)}</strong> payés · <strong style={{ color: nbAPayer ? ROUGE : VERT }}>{mad(Math.max(0, totalDu - totalPaye))}</strong> restant ({nbAPayer} billet{nbAPayer > 1 ? "s" : ""} à régler). Prix lus sur les e-mails de l'agence ; visible uniquement par l'administrateur.
+          </p>
+        </section>
+      ) : null}
+
       <div className="lg-filtres">
         {(
           [
@@ -321,6 +432,12 @@ export function BilletsOnglet({ load, rafraichir }: LogCtx) {
               {b.sens === "retour" ? "🛫" : "🛬"}
             </span>
             <div className="lg-row-main">
+              {b.prixTtc != null ? (
+                <span style={{ fontWeight: 700, color: "#0f172a" }}>
+                  {mad(b.prixTtc, b.devise)}
+                  {b.prixParPersonne ? " / pers." : ""}
+                </span>
+              ) : null}
               <strong>{b.nom}</strong>
               <span>
                 {b.numeroVol ?? "Vol"} · {b.origine ?? "?"} → {b.destination ?? "?"} · {logDate(b.dateVol)} {b.heureDepart ? `· ${b.heureDepart}` : ""} {b.pnr ? `· ${b.pnr}` : ""}
@@ -330,6 +447,15 @@ export function BilletsOnglet({ load, rafraichir }: LogCtx) {
               <span className="lg-chip" style={{ background: b.statut === "valide" ? "#dcfce7" : b.statut === "rejete" ? "#fee2e2" : "#fef3c7", color: b.statut === "valide" ? VERT : b.statut === "rejete" ? ROUGE : "#b45309" }}>
                 {b.statut === "valide" ? "Validé" : b.statut === "rejete" ? "Rejeté" : "À valider"}
               </span>
+              <span className="lg-chip" style={{ background: b.billetEmis ? "#dcfce7" : "#e2e8f0", color: b.billetEmis ? VERT : "#475569" }}>
+                {b.billetEmis ? "Billet émis" : "Réservation"}
+              </span>
+              {b.prixTtc != null || b.billetEmis ? (
+                <span className="lg-chip" style={{ background: PAIEMENT[b.paiementStatut].bg, color: PAIEMENT[b.paiementStatut].c }}>
+                  {PAIEMENT[b.paiementStatut].l}
+                </span>
+              ) : null}
+              {b.numeroBillet ? <span className="lg-muted">Billet {b.numeroBillet}</span> : null}
               {b.utiliserPourPresence ? <span className="lg-muted">→ présence</span> : null}
             </div>
           </button>
