@@ -33,7 +33,7 @@ export async function loadPermissionsAdmin(): Promise<V3PermAdminLoad> {
   if (!admin) return { ...vide, error: "Clé serveur Supabase absente (SUPABASE_SERVICE_ROLE_KEY)." };
   try {
     await v3SyncModules();
-    const [users, prof, acc, up, pr, pp, log, subs, cfg, jou] = await Promise.all([
+    const [users, prof, acc, up, pr, pp, log, subs, cfg, jou, act] = await Promise.all([
       admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
       admin.from("profiles").select("id, email, full_name, prenom, nom, avatar_url, actif"),
       admin.from("app_user_access").select("user_id, profil_id, fonction, categories, joueurs, personnalise"),
@@ -44,7 +44,11 @@ export async function loadPermissionsAdmin(): Promise<V3PermAdminLoad> {
       admin.from("app_push_subscriptions").select("user_id"),
       admin.from("app_push_config").select("digest_emails").limit(1).maybeSingle(),
       admin.from("joueurs").select("id, prenom, nom, email, categorie_age").order("nom"),
+      admin.from("app_user_activity").select("user_id, last_seen_at"),
     ]);
+    // Activité réelle (table absente tant que la migration 084 n'est pas appliquée : on retombe sur last_sign_in_at)
+    const vu = new Map<string, string>();
+    for (const a of (act.error ? [] : (act.data ?? [])) as { user_id: string; last_seen_at: string }[]) vu.set(a.user_id, a.last_seen_at);
     if (users.error) throw users.error;
     const profils = new Map(((prof.data ?? []) as { id: string; full_name: string | null; prenom: string | null; nom: string | null; avatar_url: string | null; actif: boolean | null }[]).map((p) => [p.id, p]));
     const acces = new Map(((acc.data ?? []) as { user_id: string; profil_id: string | null; fonction: string | null; categories: string[]; joueurs: string[]; personnalise: boolean }[]).map((a) => [a.user_id, a]));
@@ -81,7 +85,7 @@ export async function loadPermissionsAdmin(): Promise<V3PermAdminLoad> {
         joueurs: a?.joueurs ?? [],
         perms: toMap(permsParUser.get(u.id) ?? []),
         actif: !banni && p?.actif !== false,
-        derniereConnexion: u.last_sign_in_at ?? null,
+        derniereConnexion: [vu.get(u.id), u.last_sign_in_at].filter(Boolean).sort().pop() ?? null,
         creeLe: u.created_at ?? null,
         notif20h: digest.has(email),
         telephonesPush: nbSubs.get(u.id) ?? 0,
@@ -108,7 +112,7 @@ export async function loadPermissionsAdmin(): Promise<V3PermAdminLoad> {
       profils: profilsOut,
       journal,
       categories: [...new Set(joueursRows.map((j) => j.categorie_age).filter(Boolean) as string[])].sort(),
-      joueurs: joueursRows.map((j) => ({ id: j.id, nom: v3NomComplet(j.prenom, j.nom), categorie: j.categorie_age })),
+      joueurs: joueursRows.map((j) => ({ id: j.id, nom: v3NomComplet(j.prenom, j.nom), prenom: j.prenom ?? "", nomFamille: j.nom ?? "", categorie: j.categorie_age, email: j.email?.trim() || null })),
     };
   } catch (e) {
     return { ...vide, error: e instanceof Error ? e.message : String(e) };

@@ -50,6 +50,8 @@ export type V3SeanceDraft = {
   notifier: boolean;
 };
 
+type GroupeTerrain = { terrainId: string; joueurIds: string[]; coachId: string; coach2Id: string };
+
 export type V3SeanceSaved = {
   warnings: string[];
   id: string | null;
@@ -71,6 +73,12 @@ type Props = {
   defaultDate: string;
   defaultHeure?: string;
   lastCoachId?: string | null;
+  /** Compte coach : son nom est reporté automatiquement et ne peut pas être remplacé. */
+  coachVerrouilleId?: string | null;
+  /** Capacité maximale de joueurs par terrain de tennis (compte coach). */
+  maxJoueursTerrain?: number | null;
+  /** Terrain pré-sélectionné (création depuis un créneau libre). */
+  defaultTerrainId?: string | null;
   groupesRecents?: V3GroupeRecent[];
   draft?: V3SeanceDraft | null;
   semainePubliee?: boolean;
@@ -90,6 +98,9 @@ export function SeanceForm({
   defaultDate,
   defaultHeure = "09:00",
   lastCoachId = null,
+  coachVerrouilleId = null,
+  maxJoueursTerrain = null,
+  defaultTerrainId = null,
   draft = null,
   semainePubliee = false,
   canAddPersonnes = false,
@@ -109,9 +120,9 @@ export function SeanceForm({
   const [joueurIds, setJoueurIds] = useState<string[]>(
     draft?.joueurIds ?? initial?.joueurs.map((j) => j.id) ?? []
   );
-  const [coachId, setCoachId] = useState(draft?.coachId ?? initial?.coachId ?? lastCoachId ?? "");
+  const [coachId, setCoachId] = useState(draft?.coachId ?? initial?.coachId ?? coachVerrouilleId ?? lastCoachId ?? "");
   const [coach2Id, setCoach2Id] = useState(draft?.coach2Id ?? initial?.coach2Id ?? "");
-  const [terrainId, setTerrainId] = useState(draft?.terrainId ?? initial?.terrainId ?? "");
+  const [terrainId, setTerrainId] = useState(draft?.terrainId ?? initial?.terrainId ?? defaultTerrainId ?? "");
   const [lieuPhysiqueId, setLieuPhysiqueId] = useState(
     draft?.lieuPhysiqueId ??
       (initial?.terrainId && v3EstLieuPhysique(initial.terrainId) ? initial.terrainId : "")
@@ -151,6 +162,10 @@ export function SeanceForm({
   const [conflitCourt, setConflitCourt] = useState<string | null>(null);
   const [conflitJoueurs, setConflitJoueurs] = useState<string | null>(null);
   const [defaultsApplied, setDefaultsApplied] = useState(Boolean(initial));
+  // Tennis : répartir les joueurs sur plusieurs terrains (création uniquement, choix manuel).
+  const [multi, setMulti] = useState(false);
+  const [groupes, setGroupes] = useState<GroupeTerrain[]>([]);
+  const [conflitsGroupes, setConflitsGroupes] = useState<(string | null)[]>([]);
 
   const dureeMinutes = v3DureeMinutes(heureDebut, heureFin);
   const axe = axes.find((a) => a.id === axeId);
@@ -280,7 +295,7 @@ export function SeanceForm({
   }, [tennis, dateSeance, heureDebut, heureFin, dureeMinutes, initial?.id, axeId, axe2Id]);
 
   useEffect(() => {
-    if (!dureeMinutes) {
+    if (!dureeMinutes || multi) {
       setConflitCourt(null);
       setConflitJoueurs(null);
       return;
@@ -316,7 +331,43 @@ export function SeanceForm({
     lieuPhysiqueId,
     joueurIds,
     initial?.id,
+    multi,
   ]);
+
+  // Mode plusieurs terrains : conflits vérifiés pour chaque terrain.
+  const groupesKey = JSON.stringify(groupes.map((g) => [g.terrainId, g.joueurIds]));
+  useEffect(() => {
+    if (!multi || !dureeMinutes) {
+      setConflitsGroupes([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void Promise.all(
+        groupes.map((g) =>
+          checkConflitsSeanceAction({
+            dateSeance,
+            heureDebut,
+            dureeMinutes,
+            terrainId: g.terrainId || null,
+            joueurIds: g.joueurIds.filter((id) => joueurIds.includes(id)),
+            excludeSeanceId: null,
+          }).then((res) => res.court ?? res.joueurs ?? null)
+        )
+      )
+        .then((r) => {
+          if (!cancelled) setConflitsGroupes(r);
+        })
+        .catch(() => {
+          if (!cancelled) setConflitsGroupes([]);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [multi, dateSeance, heureDebut, dureeMinutes, groupesKey, joueurIds]);
 
   const filteredJoueurs = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -338,13 +389,67 @@ export function SeanceForm({
     (!tennis && physique && autreActivite && !lieu.trim()) ||
     (kine && kineAutre && !lieu.trim());
 
+  const groupesJoueurs = groupes.map((g) => g.joueurIds.filter((id) => joueurIds.includes(id)));
+  const nonRepartis = multi ? joueurIds.filter((id) => !groupesJoueurs.some((l) => l.includes(id))) : [];
+  const multiInvalide =
+    multi &&
+    (groupes.length < 2 ||
+      groupes.some((g, i) => !g.terrainId || groupesJoueurs[i]!.length === 0) ||
+      new Set(groupes.map((g) => g.terrainId)).size !== groupes.length ||
+      nonRepartis.length > 0 ||
+      conflitsGroupes.some(Boolean));
+
+  const coachBloque = Boolean(coachVerrouilleId) && (!initial || initial.coachId === coachVerrouilleId);
+  const tropDeJoueurs =
+    maxJoueursTerrain != null &&
+    tennis &&
+    (multi ? groupesJoueurs.some((l) => l.length > maxJoueursTerrain) : joueurIds.length > maxJoueursTerrain);
+
   const invalid =
+    tropDeJoueurs ||
     !dureeMinutes ||
     !joueurIds.length ||
-    Boolean(conflitCourt) ||
-    Boolean(conflitJoueurs) ||
-    lieuManquant ||
+    (!multi && (Boolean(conflitCourt) || Boolean(conflitJoueurs) || lieuManquant)) ||
+    multiInvalide ||
     pending;
+
+  function nomJoueur(id: string): string {
+    const j = joueursListe.find((p) => p.id === id);
+    return j ? v3NomCourt(j.prenom, j.nom) : id;
+  }
+
+  function activerMulti() {
+    const premier = terrainId || libres[0]?.id || "";
+    const second = libres.find((t) => t.id !== premier)?.id ?? "";
+    setGroupes([
+      { terrainId: premier, joueurIds: [...joueurIds], coachId, coach2Id },
+      { terrainId: second, joueurIds: [], coachId: "", coach2Id: "" },
+    ]);
+    setMulti(true);
+  }
+
+  function desactiverMulti() {
+    const g = groupes[0];
+    if (g?.terrainId) setTerrainId(g.terrainId);
+    setMulti(false);
+    setGroupes([]);
+  }
+
+  function majGroupe(i: number, patch: Partial<GroupeTerrain>) {
+    setGroupes((prev) => prev.map((g, k) => (k === i ? { ...g, ...patch } : g)));
+  }
+
+  // Un joueur est dans un seul terrain : le cocher ici le retire des autres.
+  function toggleJoueurGroupe(i: number, id: string) {
+    setGroupes((prev) =>
+      prev.map((g, k) => {
+        if (k === i) {
+          return { ...g, joueurIds: g.joueurIds.includes(id) ? g.joueurIds.filter((x) => x !== id) : [...g.joueurIds, id] };
+        }
+        return { ...g, joueurIds: g.joueurIds.filter((x) => x !== id) };
+      })
+    );
+  }
 
   function toggleJoueur(id: string) {
     setJoueurIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -387,6 +492,61 @@ export function SeanceForm({
     }
     setPending(true);
     setError(null);
+    if (multi && !initial) {
+      const created: string[] = [];
+      const allWarnings: string[] = [];
+      for (let i = 0; i < groupes.length; i++) {
+        const g = groupes[i]!;
+        const r = await saveSeanceAction({
+          weekDate,
+          dateSeance,
+          heureDebut,
+          heureFin,
+          dureeMinutes,
+          axeId,
+          axe2Id: axe2Id || null,
+          joueurIds: groupesJoueurs[i]!,
+          coachId: g.coachId || null,
+          coach2Id: g.coach2Id && g.coach2Id !== g.coachId ? g.coach2Id : null,
+          terrainId: g.terrainId || null,
+          lieu: physique ? V3_LIEUX_PHYSIQUE.find((l) => l.id === lieuPhysiqueId)?.nom ?? null : null,
+          note: note || null,
+          notifier: semainePubliee ? notifier : false,
+        });
+        allWarnings.push(...r.warnings);
+        if (!r.ok) {
+          setPending(false);
+          setError(
+            `${r.error}${created.length ? ` (${created.length} terrain(s) déjà enregistré(s) : vérifie le programme avant de réessayer)` : ""}`
+          );
+          setWarnings(allWarnings);
+          return;
+        }
+        if (r.id) created.push(r.id);
+      }
+      setPending(false);
+      onSaved({
+        warnings: allWarnings,
+        id: created[0] ?? null,
+        created: true,
+        continueNew,
+        heureFin,
+        joueurIds,
+        coachId: groupes[0]?.coachId ?? "",
+        axeId,
+      });
+      if (continueNew) {
+        const nextDebut = v3HeureInput(heureFin);
+        setHeureDebut(nextDebut);
+        setHeureFin(v3MinutesToHeureFrom(nextDebut));
+        setNote("");
+        setTerrainId("");
+        setMulti(false);
+        setGroupes([]);
+        setDefaultsApplied(false);
+      }
+      return;
+    }
     const result = await saveSeanceAction({
       id: initial?.id,
       weekDate,
@@ -646,7 +806,79 @@ export function SeanceForm({
           </div>
         ) : null}
 
-        {tennis ? (
+        {tennis && !initial && joueurIds.length >= 2 ? (
+          <button
+            type="button"
+            className="v3-btn v3-btn-ghost"
+            onClick={() => (multi ? desactiverMulti() : activerMulti())}
+          >
+            {multi ? "↩ Un seul terrain" : "➕ Répartir sur plusieurs terrains"}
+          </button>
+        ) : null}
+
+        {tennis && multi ? (
+          <div className="v3-mini-form" style={{ display: "grid", gap: 12 }}>
+            <p className="v3-lead mb-0">
+              Choisis un terrain, des joueurs et un coach pour chaque groupe. Un joueur ne peut être que sur un terrain.
+            </p>
+            {groupes.map((g, i) => {
+              const pris = new Set(groupes.filter((_, k) => k !== i).map((x) => x.terrainId));
+              return (
+                <div key={i} style={{ border: "1.5px solid #cfd8d1", borderRadius: 14, padding: 12, display: "grid", gap: 8, background: "#fff" }}>
+                  <div className="v3-list-head">
+                    <p className="v3-label mb-0">Terrain {i + 1}</p>
+                    {groupes.length > 2 ? (
+                      <button type="button" className="v3-btn v3-btn-ghost" onClick={() => setGroupes((prev) => prev.filter((_, k) => k !== i))}>
+                        Retirer
+                      </button>
+                    ) : null}
+                  </div>
+                  <select className="v3-input" value={g.terrainId} onChange={(e) => majGroupe(i, { terrainId: e.target.value })} required>
+                    <option value="">Choisir un terrain</option>
+                    {libres.filter((t) => !pris.has(t.id)).map((t) => (
+                      <option key={t.id} value={t.id}>{t.nom}</option>
+                    ))}
+                  </select>
+                  <div className="v3-player-list">
+                    {joueurIds.map((id) => (
+                      <label key={id} className="v3-player">
+                        <input type="checkbox" checked={groupesJoueurs[i]!.includes(id)} onChange={() => toggleJoueurGroupe(i, id)} />
+                        {nomJoueur(id)}
+                      </label>
+                    ))}
+                  </div>
+                  <select className="v3-input" value={g.coachId} onChange={(e) => majGroupe(i, { coachId: e.target.value })}>
+                    <option value="">Coach —</option>
+                    {coachsListe.map((c) => (
+                      <option key={c.id} value={c.id}>{v3NomComplet(c.prenom, c.nom)}</option>
+                    ))}
+                  </select>
+                  <select className="v3-input" value={g.coach2Id} onChange={(e) => majGroupe(i, { coach2Id: e.target.value })}>
+                    <option value="">2ᵉ coach (optionnel) —</option>
+                    {coachsListe.filter((c) => c.id !== g.coachId).map((c) => (
+                      <option key={c.id} value={c.id}>{v3NomComplet(c.prenom, c.nom)}</option>
+                    ))}
+                  </select>
+                  {conflitsGroupes[i] ? <span className="v3-field-error">{conflitsGroupes[i]}</span> : null}
+                </div>
+              );
+            })}
+            {libres.length > groupes.length ? (
+              <button
+                type="button"
+                className="v3-btn v3-btn-ghost"
+                onClick={() => setGroupes((prev) => [...prev, { terrainId: libres.find((t) => !prev.some((g) => g.terrainId === t.id))?.id ?? "", joueurIds: [], coachId: "", coach2Id: "" }])}
+              >
+                + Ajouter un terrain
+              </button>
+            ) : null}
+            {nonRepartis.length ? (
+              <span className="v3-field-error">À répartir : {nonRepartis.map(nomJoueur).join(", ")}</span>
+            ) : null}
+          </div>
+        ) : null}
+
+        {tennis && !multi ? (
           <label className="v3-label">
             Court
             <select
@@ -766,6 +998,7 @@ export function SeanceForm({
           </label>
         ) : null}
 
+        {multi ? null : (<>
         <div className="v3-list-head">
           <p className="v3-label mb-0">{kinePrincipal ? "Kiné / intervenant" : "Coach"}</p>
           {canAddPersonnes ? (
@@ -778,7 +1011,7 @@ export function SeanceForm({
             </button>
           ) : null}
         </div>
-        <select className="v3-input" value={coachId} onChange={(e) => setCoachId(e.target.value)}>
+        <select className="v3-input" value={coachId} disabled={coachBloque} onChange={(e) => setCoachId(e.target.value)}>
           <option value="">—</option>
           {coachsListe.map((c) => (
             <option key={c.id} value={c.id}>
@@ -799,6 +1032,7 @@ export function SeanceForm({
               </option>
             ))}
         </select>
+        </>)}
         {kine && !kinePrincipal && kineCoach ? (
           <p className="v3-lead mb-0">Soins assurés par {v3NomComplet(kineCoach.prenom, kineCoach.nom)} (kiné) — visible dans Terrains &amp; Infra.</p>
         ) : null}
@@ -843,6 +1077,12 @@ export function SeanceForm({
             <input type="checkbox" checked={notifier} onChange={(e) => setNotifier(e.target.checked)} />
             Notifier les joueurs
           </label>
+        ) : null}
+
+        {tropDeJoueurs ? (
+          <p className="v3-notice">
+            Maximum {maxJoueursTerrain} joueurs par terrain : utilisez « Répartir sur plusieurs terrains ».
+          </p>
         ) : null}
 
         <div className="v3-panel-actions">

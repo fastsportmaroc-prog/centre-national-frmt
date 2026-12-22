@@ -9,8 +9,10 @@ import { LettreFiche } from "./LettreFiche";
 import { ArriveesOnglet, HebergementsOnglet, HistoriqueOnglet, LettresOnglet, TableauDeBord } from "./Onglets";
 import { ParametresOnglet } from "./ParametresOnglet";
 import { PresencesOnglet } from "./PresencesOnglet";
+import { DemandesJoueursOnglet } from "./DemandesJoueursOnglet";
+import type { DemandesLogLoad } from "@/v3/lib/joueur-logistique.server";
 
-export type LogOnglet = "tableau" | "lettres" | "hebergements" | "billets" | "mouvements" | "presences" | "historique" | "parametres";
+export type LogOnglet = "tableau" | "lettres" | "hebergements" | "billets" | "mouvements" | "presences" | "demandes" | "historique" | "parametres";
 
 const ONGLETS: { id: LogOnglet; label: string; emoji: string }[] = [
   { id: "tableau", label: "Tableau de bord", emoji: "📊" },
@@ -19,11 +21,12 @@ const ONGLETS: { id: LogOnglet; label: string; emoji: string }[] = [
   { id: "billets", label: "Billets d'avion", emoji: "✈️" },
   { id: "mouvements", label: "Arrivées et départs", emoji: "🧳" },
   { id: "presences", label: "Suivi des présences", emoji: "👥" },
+  { id: "demandes", label: "Demandes joueurs", emoji: "📨" },
   { id: "historique", label: "Historique et archives", emoji: "🗂️" },
   { id: "parametres", label: "Paramètres et connexions", emoji: "⚙️" },
 ];
 
-export function LogistiqueView({ load }: { load: LogLoad }) {
+export function LogistiqueView({ load, demandes }: { load: LogLoad; demandes?: DemandesLogLoad }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -46,6 +49,7 @@ export function LogistiqueView({ load }: { load: LogLoad }) {
     () => load.lettres.filter((l) => l.statut === "brouillon" || l.statut === "validee").length,
     [load.lettres]
   );
+  const demandesATraiter = (demandes?.demandes ?? []).filter((d) => d.statut === "en_attente" || d.statut === "info_requise").length;
   const billetsAValider = load.billets.filter((b) => b.statut === "a_valider").length;
   const enCours = useMemo(
     () => logLignesActives(load.lettres).filter((l) => l.dateArrivee <= load.today && l.dateDepart > load.today).length,
@@ -86,6 +90,7 @@ export function LogistiqueView({ load }: { load: LogLoad }) {
           <button key={o.id} type="button" data-active={onglet === o.id ? "true" : "false"} onClick={() => setOnglet(o.id)}>
             <span aria-hidden="true">{o.emoji}</span> {o.label}
             {o.id === "lettres" && aTraiter ? <span className="lg-badge">{aTraiter}</span> : null}
+            {o.id === "demandes" && demandesATraiter ? <span className="lg-badge">{demandesATraiter}</span> : null}
             {o.id === "billets" && billetsAValider ? <span className="lg-badge">{billetsAValider}</span> : null}
           </button>
         ))}
@@ -98,6 +103,7 @@ export function LogistiqueView({ load }: { load: LogLoad }) {
         {onglet === "billets" ? <BilletsOnglet {...ctx} /> : null}
         {onglet === "mouvements" ? <ArriveesOnglet {...ctx} /> : null}
         {onglet === "presences" ? <PresencesOnglet {...ctx} /> : null}
+        {onglet === "demandes" ? <DemandesJoueursOnglet load={load} demandes={demandes?.demandes ?? []} erreur={demandes && !demandes.ready ? demandes.error : null} /> : null}
         {onglet === "historique" ? <HistoriqueOnglet {...ctx} /> : null}
         {onglet === "parametres" ? <ParametresOnglet {...ctx} /> : null}
       </div>

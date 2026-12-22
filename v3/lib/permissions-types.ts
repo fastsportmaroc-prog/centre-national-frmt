@@ -51,7 +51,7 @@ export type V3PermAdminLoad = {
   profils: V3ProfilAdmin[];
   journal: V3LogLigne[];
   categories: string[];
-  joueurs: { id: string; nom: string; categorie: string | null }[];
+  joueurs: { id: string; nom: string; prenom: string; nomFamille: string; categorie: string | null; email: string | null }[];
 };
 
 export type V3PermResult = { ok: boolean; error: string | null; message?: string };

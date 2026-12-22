@@ -6,6 +6,7 @@ import type { AuthUser } from "@/lib/types/auth";
 import type { V3AccesClient } from "@/v3/lib/modules";
 import type { V3Role } from "@/v3/lib/roles";
 import { AccesProvider } from "./AccesProvider";
+import { MobileViewportFix } from "./MobileViewportFix";
 import { PwaInstallBanner } from "./PwaInstallBanner";
 import { V3Shell } from "./V3Shell";
 
@@ -21,6 +22,7 @@ export function V3LayoutClient({ children, initialUser, role, acces }: Props) {
     <AuthProvider initialUser={initialUser}>
       <AuthGate>
         <AccesProvider acces={acces}>
+          <MobileViewportFix />
           <V3Shell role={role} acces={acces}>
             {children}
             {initialUser ? <PwaInstallBanner /> : null}

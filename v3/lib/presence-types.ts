@@ -1,5 +1,7 @@
 /** Présence au Centre — types et calculs partagés. */
 
+import type { CompAbsenceEffectif } from "./competition-types";
+
 export type V3Presence = {
   id: string;
   type: "joueur" | "staff";
@@ -16,6 +18,8 @@ export type V3Presence = {
   note: string | null;
   /** Origine : « manuel » (saisie Effectif), « lettre » (lettre d'hébergement), « billet » (billet d'avion). */
   source?: string;
+  /** Absences en compétition (déplacements) : ces jours-là, la personne n'est pas comptée présente. */
+  absences?: { debut: string; fin: string | null; destination: string; motif: string; retourPrevu: string; confirme: boolean }[];
 };
 
 /**
@@ -60,6 +64,8 @@ export type V3PresenceLoad = {
   presences: V3Presence[];
   joueursOptions: { id: string; nom: string }[];
   staffOptions: { id: string; nom: string; fonction: string | null }[];
+  /** Joueurs en compétition (lecture des déplacements) : justifient les absences dans l'Effectif. */
+  competitions?: CompAbsenceEffectif[];
 };
 
 export type V3PresenceEtat = "present" | "arrive" | "parti" | "hors";
@@ -70,8 +76,13 @@ export function v3PresenceEtat(p: V3Presence, jour: string): V3PresenceEtat {
   return "present";
 }
 
+export function v3AbsentLe(p: V3Presence, jour: string): { destination: string; motif: string; retourPrevu: string; confirme: boolean } | null {
+  for (const a of p.absences ?? []) if (a.debut <= jour && (a.fin === null || a.fin >= jour)) return a;
+  return null;
+}
+
 export function v3PresentLe(p: V3Presence, jour: string): boolean {
-  return p.dateArrivee <= jour && (!p.dateDepart || p.dateDepart >= jour);
+  return p.dateArrivee <= jour && (!p.dateDepart || p.dateDepart >= jour) && !v3AbsentLe(p, jour);
 }
 
 export function v3JoursEntre(a: string, b: string): number {

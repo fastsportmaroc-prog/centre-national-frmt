@@ -547,16 +547,30 @@ function CompteParametres({ c, pending, run }: { c: V3CompteAdmin; pending: bool
 }
 
 /* ------------------------------ Création de compte ------------------------------ */
+/** Nom d'utilisateur automatique « prenom.nom@joueur.frmt.ma » (aucune boîte mail requise), unique parmi les comptes et fiches. */
+function identifiantJoueur(prenom: string, nom: string, load: V3PermAdminLoad): string {
+  const slug = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\.+|\.+$/g, "");
+  const base = [slug(prenom), slug(nom)].filter(Boolean).join(".") || "joueur";
+  const pris = new Set([...load.comptes.map((c) => c.email.toLowerCase()), ...load.joueurs.map((j) => (j.email ?? "").toLowerCase())]);
+  let n = 1;
+  let id = `${base}@joueur.frmt.ma`;
+  while (pris.has(id)) id = `${base}${++n}@joueur.frmt.ma`;
+  return id;
+}
+
 function FormCompte({ load, onClose }: { load: V3PermAdminLoad; onClose: () => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const defaut = load.profils.find((p) => p.code === "direction")?.id ?? load.profils[0]?.id ?? "";
-  const [f, setF] = useState({ prenom: "", nom: "", email: "", fonction: "", motDePasse: genererMotDePasse(), profilId: defaut, notif20h: false });
+  const [f, setF] = useState({ prenom: "", nom: "", email: "", fonction: "", motDePasse: genererMotDePasse(), profilId: defaut, notif20h: false, joueurId: "" });
   const [res, setRes] = useState<V3PermResult | null>(null);
   const [fait, setFait] = useState(false);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const profil = load.profils.find((p) => p.id === f.profilId);
-  const texte = `Bonjour ${f.prenom},\nVotre accès CNE Planning est prêt :\nhttps://centre-national-frmt.vercel.app\nIdentifiant : ${f.email.trim().toLowerCase()}\nMot de passe : ${f.motDePasse}\nPensez à activer les notifications 📲 depuis l'application.`;
+  const estJoueur = profil?.roleBase === "joueur";
+  const [rechJ, setRechJ] = useState("");
+  const fichesJ = load.joueurs.filter((j) => !rechJ || j.nom.toLowerCase().includes(rechJ.toLowerCase())).slice(0, 60);
+  const texte = `Bonjour ${f.prenom},\nVotre accès CNE Planning est prêt :\nhttps://centre-national-frmt.vercel.app\n${estJoueur ? "Nom d'utilisateur" : "Identifiant"} : ${f.email.trim().toLowerCase()}\nMot de passe : ${f.motDePasse}\nPensez à activer les notifications 📲 depuis l'application.${estJoueur ? "\nVous pouvez changer votre mot de passe dans l'onglet Profil." : ""}`;
   return (
     <Feuille titre="Nouveau compte" onClose={onClose} pied={fait ? (
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
@@ -567,8 +581,8 @@ function FormCompte({ load, onClose }: { load: V3PermAdminLoad; onClose: () => v
     ) : (
       <div style={{ display: "grid", gap: 6 }}>
         <Message r={res} />
-        <button type="button" className="v3-btn v3-btn-primary" disabled={pending || !f.email || f.motDePasse.length < 8 || !f.profilId}
-          onClick={() => start(async () => { const r = await creerCompteAction(f); setRes(r); if (r.ok) { setFait(true); router.refresh(); } })}>
+        <button type="button" className="v3-btn v3-btn-primary" disabled={pending || !f.email || f.motDePasse.length < 8 || !f.profilId || (estJoueur && !f.joueurId)}
+          onClick={() => start(async () => { const r = await creerCompteAction({ ...f, joueurId: estJoueur ? f.joueurId : null }); setRes(r); if (r.ok) { setFait(true); router.refresh(); } })}>
           {pending ? "Création…" : "Créer le compte"}
         </button>
       </div>
@@ -587,7 +601,7 @@ function FormCompte({ load, onClose }: { load: V3PermAdminLoad; onClose: () => v
             <input className="v3-input" placeholder="Prénom" value={f.prenom} onChange={(e) => set("prenom", e.target.value)} />
             <input className="v3-input" placeholder="Nom" value={f.nom} onChange={(e) => set("nom", e.target.value)} />
           </div>
-          <input className="v3-input" type="email" inputMode="email" autoCapitalize="none" placeholder="Email (identifiant)" value={f.email} onChange={(e) => set("email", e.target.value)} />
+          <input className="v3-input" type="email" inputMode="email" autoCapitalize="none" placeholder={estJoueur ? "Nom d'utilisateur (généré)" : "Email (identifiant)"} value={f.email} onChange={(e) => set("email", e.target.value)} />
           <input className="v3-input" placeholder="Fonction (ex. Kiné, Coach U12)" value={f.fonction} onChange={(e) => set("fonction", e.target.value)} />
           <div style={{ display: "flex", gap: 6 }}>
             <input className="v3-input" style={{ flex: 1, minWidth: 0, fontFamily: "ui-monospace, monospace" }} autoComplete="new-password" value={f.motDePasse} onChange={(e) => set("motDePasse", e.target.value)} />
@@ -602,6 +616,19 @@ function FormCompte({ load, onClose }: { load: V3PermAdminLoad; onClose: () => v
                 <span style={{ display: "block", fontSize: 11.5, color: MUTED }}>{p.description}</span>
               </button>
             ))}
+            {estJoueur ? (
+              <div style={{ display: "grid", gap: 6, border: `1.5px solid ${VERT}`, borderRadius: 10, padding: 10, background: "#f1f8f4" }}>
+                <p style={titre}>Fiche du joueur (obligatoire)</p>
+                <input className="v3-input" placeholder="Rechercher un joueur…" value={rechJ} onChange={(e) => setRechJ(e.target.value)} />
+                <select className="v3-input" size={5} value={f.joueurId} onChange={(e) => {
+                  const j = load.joueurs.find((x) => x.id === e.target.value);
+                  setF((x) => ({ ...x, joueurId: e.target.value, prenom: j?.prenom ?? x.prenom, nom: j?.nomFamille ?? x.nom, email: j ? (j.email ?? identifiantJoueur(j.prenom, j.nomFamille, load)) : x.email }));
+                }}>
+                  {fichesJ.map((j) => <option key={j.id} value={j.id}>{j.nom}{j.categorie ? ` · ${j.categorie}` : ""}{j.email ? " · ✉️" : ""}</option>)}
+                </select>
+                <p style={{ margin: 0, fontSize: 11.5, color: MUTED }}>Le compte est relié à cette fiche par l'e-mail, et l'espace joueur (accueil, programme, demandes, hébergement, profil) est activé automatiquement.</p>
+              </div>
+            ) : null}
             {profil ? <p style={{ margin: 0, fontSize: 11.5, color: MUTED }}>Les droits pourront être ajustés ensuite avec « Gérer les permissions ».</p> : null}
           </section>
           <Ligne label="Programme de demain à 20h" sub="Notification sur son téléphone, une fois 📲 activé">

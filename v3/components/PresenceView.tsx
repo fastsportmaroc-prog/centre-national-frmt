@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deletePresenceAction, savePresenceAction, type V3PresenceInput } from "@/v3/lib/presence-actions";
+import { compDate, COMP_STATUT_LABELS } from "@/v3/lib/competition-types";
 import { v3DateCourte, v3Periode, v3PresentLe, type V3Presence, type V3PresenceLoad } from "@/v3/lib/presence-types";
 
 const JOURS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
@@ -78,6 +79,9 @@ export function PresenceView({ load, today, canEdit }: { load: V3PresenceLoad; t
   );
   const staff = semaine.filter((p) => p.type === "staff");
   const joueurs = semaine.filter((p) => p.type === "joueur");
+  // Une personne absente toute la semaine (compétition) reste visible mais n'est pas comptée présente.
+  const presentsSemaine = (l: V3Presence[]) => l.filter((p) => jours.some((d) => v3PresentLe(p, d))).length;
+  const enCompetition = (load.competitions ?? []).filter((c) => c.debut <= dimanche && (c.fin === null || c.fin >= lundi));
   const parJour = jours.map((d) => ({
     d,
     staff: staff.filter((p) => v3PresentLe(p, d)).length,
@@ -133,33 +137,49 @@ export function PresenceView({ load, today, canEdit }: { load: V3PresenceLoad; t
   }
 
   const ligne = (p: V3Presence) => {
-    const debut = jours.findIndex((d) => v3PresentLe(p, d));
-    let fin = debut;
-    for (let i = debut; i >= 0 && i < 7 && v3PresentLe(p, jours[i]!); i++) fin = i;
+    // Les jours d'absence en compétition restent simplement vides : le détail est dans la section du bas.
+    const etat = jours.map((d) => (v3PresentLe(p, d) ? "p" : ""));
+    const runs: { kind: "p"; a: number; b: number }[] = [];
+    etat.forEach((e, i) => {
+      if (!e) return;
+      const last = runs[runs.length - 1];
+      if (last && last.kind === e && last.b === i - 1) last.b = i;
+      else runs.push({ kind: "p", a: i, b: i });
+    });
     const continueAvant = p.dateArrivee < lundi;
     const continueApres = !p.dateDepart || p.dateDepart > dimanche;
+    let premierPresent = true;
     return (
       <button key={p.id} type="button" className="prs-row" onClick={() => editer(p)} disabled={!canEdit}>
         <span className="prs-row-who">
           <Avatar p={p} />
           <span className="prs-row-txt">
             <strong>{p.nom}</strong>
-            <small>{p.type === "staff" ? p.fonction ?? "Staff" : p.categorie ?? "Joueur"}</small>
+            <small>
+              {p.type === "staff" ? p.fonction ?? "Staff" : p.categorie ?? "Joueur"}
+            </small>
           </span>
         </span>
         <span className="prs-row-track">
           {jours.map((d) => (
             <i key={d} className={`prs-cell${d === today ? " is-today" : ""}`} />
           ))}
-          {debut >= 0 ? (
-            <span
-              className={`prs-bar prs-bar-${p.type}${continueAvant ? " cont-l" : ""}${continueApres ? " cont-r" : ""}`}
-              style={{ left: `calc(${(debut / 7) * 100}% + 2px)`, width: `calc(${((fin - debut + 1) / 7) * 100}% - 4px)` }}
-              title={v3Periode(p)}
-            >
-              <span className="prs-bar-txt">{v3Periode(p)}</span>
-            </span>
-          ) : null}
+          {runs.map((r) => {
+            const gauche = r.a === 0 && continueAvant;
+            const droite = r.b === 6 && continueApres;
+            const texte = premierPresent ? v3Periode(p) : "";
+            premierPresent = false;
+            return (
+              <span
+                key={`${r.kind}-${r.a}`}
+                className={`prs-bar prs-bar-${p.type}${gauche ? " cont-l" : ""}${droite ? " cont-r" : ""}`}
+                style={{ left: `calc(${(r.a / 7) * 100}% + 2px)`, width: `calc(${((r.b - r.a + 1) / 7) * 100}% - 4px)` }}
+                title={v3Periode(p)}
+              >
+                <span className="prs-bar-txt">{texte}</span>
+              </span>
+            );
+          })}
         </span>
       </button>
     );
@@ -202,12 +222,12 @@ export function PresenceView({ load, today, canEdit }: { load: V3PresenceLoad; t
       <section className="prs-kpis">
         <div className="prs-kpi prs-kpi-staff">
           <span>Coachs & staff</span>
-          <strong>{staff.length}</strong>
+          <strong>{presentsSemaine(staff)}</strong>
           <small>présents cette semaine</small>
         </div>
         <div className="prs-kpi prs-kpi-joueur">
           <span>Joueurs</span>
-          <strong>{joueurs.length}</strong>
+          <strong>{presentsSemaine(joueurs)}</strong>
           <small>présents cette semaine</small>
         </div>
         <div className="prs-kpi">
@@ -251,13 +271,13 @@ export function PresenceView({ load, today, canEdit }: { load: V3PresenceLoad; t
         </div>
         <div className="prs-group">
           <h2>
-            <i className="prs-dot-staff" /> Coachs & staff <em>{staff.length}</em>
+            <i className="prs-dot-staff" /> Coachs & staff <em>{presentsSemaine(staff)}</em>
           </h2>
           {staff.length ? staff.map(ligne) : <p className="prs-empty">Aucun coach ni staff cette semaine.</p>}
         </div>
         <div className="prs-group">
           <h2>
-            <i className="prs-dot-joueur" /> Joueurs <em>{joueurs.length}</em>
+            <i className="prs-dot-joueur" /> Joueurs <em>{presentsSemaine(joueurs)}</em>
           </h2>
           {joueurs.length ? joueurs.map(ligne) : <p className="prs-empty">Aucun joueur cette semaine.</p>}
         </div>
@@ -289,6 +309,23 @@ export function PresenceView({ load, today, canEdit }: { load: V3PresenceLoad; t
               <small className="prs-muted">Aucun</small>
             )}
           </div>
+        </section>
+      ) : null}
+
+      {enCompetition.length ? (
+        <section className="prs-comp" aria-label="Joueurs en compétition">
+          <h3>🌍 En compétition cette semaine</h3>
+          {enCompetition.map((c) => (
+            <div key={c.deplacementId} className="prs-comp-ligne">
+              <strong>{c.joueurNom}</strong>
+              <span>
+                {COMP_STATUT_LABELS[c.statut]} · {c.destination}
+              </span>
+              <small>
+                {c.motif} · retour {c.retourConfirme ? "confirmé" : "prévu"} le {compDate(c.retourConfirme ?? c.retourPrevu)}
+              </small>
+            </div>
+          ))}
         </section>
       ) : null}
 

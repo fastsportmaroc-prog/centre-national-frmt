@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ProgrammeWeek } from "@/v3/components/ProgrammeWeek";
 import { AfterLoginHome } from "./AfterLoginHome";
+import { v3CoachScope } from "@/v3/lib/coach-scope.server";
 import { v3ExigerModule, v3HomeFromAcces, v3Peut, v3Perimetre } from "@/v3/lib/acces.server";
 import { v3TodayISO } from "@/v3/lib/format";
 import { loadCatalogueCoachs, loadCatalogueJoueurs } from "@/v3/lib/catalogue.server";
@@ -14,6 +15,7 @@ export default async function V3ProgrammePage({ searchParams }: Props) {
   const acces = await v3ExigerModule("programme");
   if ((await v3Perimetre("programme")) === "perso") redirect("/v3/aujourdhui");
 
+  const scope = await v3CoachScope();
   const canEdit = (await v3Peut("programme", "ajouter")) || (await v3Peut("programme", "modifier"));
   const canAddPersonnes = canEdit && (await v3Peut("personnes", "ajouter"));
   const params = await searchParams;
@@ -43,6 +45,7 @@ export default async function V3ProgrammePage({ searchParams }: Props) {
         canAddPersonnes={canAddPersonnes}
         load={load}
         basePath="/v3/programme"
+        scope={scope}
       />
     </div>
   );

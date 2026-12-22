@@ -39,6 +39,7 @@ import { ProgrammeToast } from "./ProgrammeToast";
 import { ProgrammeWhatsApp } from "./ProgrammeWhatsApp";
 import { usePeut } from "./AccesProvider";
 import { SeanceCard } from "./SeanceCard";
+import { V3_SCOPE_LIBRE, v3PeutModifierSeance, v3PeutSupprimerSeance, type V3CoachScope } from "@/v3/lib/coach-scope";
 import { SeanceForm, type V3SeanceDraft, type V3SeanceSaved } from "./SeanceForm";
 import { V3Empty } from "./V3Empty";
 
@@ -48,6 +49,8 @@ type Props = {
   canAddPersonnes?: boolean;
   load: V3ProgrammeLoad;
   basePath?: string;
+  /** Compte coach : ne gère que ses propres séances. */
+  scope?: V3CoachScope;
 };
 
 type FormState = {
@@ -69,8 +72,10 @@ export function ProgrammeWeek({
   canAddPersonnes = false,
   load,
   basePath = "/v3/programme",
+  scope = V3_SCOPE_LIBRE,
 }: Props) {
   const router = useRouter();
+  const coachRestreint = scope.restreintModif;
   const peutPartager = usePeut("programme", "exporter");
   const pathname = usePathname();
   const today = v3TodayISO();
@@ -464,7 +469,7 @@ export function ProgrammeWeek({
           <span className={`v3-status-pill${semainePubliee ? " is-pub" : ""}`}>
             {semainePubliee ? "Publiée" : "Brouillon"}
           </span>
-          {canEdit && !semainePubliee ? (
+          {canEdit && !coachRestreint && !semainePubliee ? (
             <button type="button" className="v3-btn v3-btn-primary v3-btn-publish" onClick={() => setPublishOpen(true)}>
               Publier
             </button>
@@ -499,7 +504,7 @@ export function ProgrammeWeek({
         />
       ) : null}
 
-      {canEdit ? (
+      {canEdit && !coachRestreint ? (
         <div className="v3-copy-row">
           <button type="button" className="v3-btn v3-btn-ghost v3-btn-compact" onClick={() => { setDupTargets([]); setDupDayOpen(true); }}>
             Dupliquer ce jour vers…
@@ -540,9 +545,9 @@ export function ProgrammeWeek({
               <SeanceCard
                 key={s.id}
                 s={s}
-                canEdit={canEdit}
-                onOpen={canEdit ? () => openEdit(s) : undefined}
-                onMenu={canEdit ? () => setMenuSeance(s) : undefined}
+                canEdit={canEdit && v3PeutModifierSeance(scope, s)}
+                onOpen={canEdit && v3PeutModifierSeance(scope, s) ? () => openEdit(s) : undefined}
+                onMenu={canEdit && v3PeutModifierSeance(scope, s) ? () => setMenuSeance(s) : undefined}
                 suivi={
                   canEdit && semainePubliee && programmeId ? (
                     <LectureSuivi
@@ -605,7 +610,9 @@ export function ProgrammeWeek({
           initial={form.editing}
           defaultDate={form.defaultDate}
           defaultHeure={form.defaultHeure}
-          lastCoachId={lastCoachId}
+          lastCoachId={scope.coachId ?? lastCoachId}
+          coachVerrouilleId={scope.restreintModif ? scope.coachId : null}
+          maxJoueursTerrain={scope.restreintModif ? 4 : null}
           groupesRecents={groupesRecents}
           draft={drafts[form.contextKey] ?? (form.seed ? ({
             dateSeance: form.defaultDate,
@@ -650,7 +657,7 @@ export function ProgrammeWeek({
                     Notifier les joueurs
                   </label>
                 ) : null}
-                {semainePubliee ? (
+                {semainePubliee && v3PeutSupprimerSeance(scope, menuSeance) ? (
                   <button
                     type="button"
                     className="v3-btn v3-btn-danger"
@@ -669,6 +676,7 @@ export function ProgrammeWeek({
                     Annuler la séance
                   </button>
                 ) : null}
+                {v3PeutSupprimerSeance(scope, menuSeance) ? (
                 <button
                   type="button"
                   className="v3-btn v3-btn-danger"
@@ -686,6 +694,7 @@ export function ProgrammeWeek({
                 >
                   Supprimer
                 </button>
+                ) : null}
                 <button type="button" className="v3-btn v3-btn-ghost" onClick={() => setMenuSeance(null)}>
                   Fermer
                 </button>

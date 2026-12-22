@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { timeToMinutes } from "@/v3/lib/creneau";
 import { v3CreneauAffiche, v3FormatJourLong, v3JourChip, v3ShiftWeek, v3TodayISO, v3WeekDates } from "@/v3/lib/format";
 import { V3_COURTS_TENNIS_IDS } from "@/v3/lib/lieux";
+import { V3_SCOPE_LIBRE, v3PeutModifierSeance, type V3CoachScope } from "@/v3/lib/coach-scope";
 import { rafraichirOccupationSemaine } from "@/v3/lib/occupancy-actions";
 import type { V3OccupationBloc, V3OccupationJour, V3OccupationNavigation } from "@/v3/lib/occupancy.server";
 import type { V3ProgrammeLoad, V3SeanceView } from "@/v3/lib/programme-types";
@@ -31,6 +32,8 @@ type Props = {
   canEdit: boolean;
   canAddPersonnes?: boolean;
   programme?: V3ProgrammeLoad | null;
+  /** Compte coach : ne modifie que ses propres séances. */
+  scope?: V3CoachScope;
 };
 
 const cacheSemaines = new Map<string, V3OccupationNavigation>();
@@ -55,6 +58,7 @@ export function TerrainsOccupancy({
   canEdit,
   canAddPersonnes = false,
   programme = null,
+  scope = V3_SCOPE_LIBRE,
 }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -87,6 +91,8 @@ export function TerrainsOccupancy({
   const [mode, setMode] = useState<"liste" | "grille">("grille");
   const [detail, setDetail] = useState<V3OccupationBloc | null>(null);
   const [editing, setEditing] = useState<V3SeanceView | null>(null);
+  /** Création depuis un créneau libre : date, heure et terrain pré-remplis. */
+  const [creation, setCreation] = useState<{ date: string; heure: string; terrainId: string } | null>(null);
   const [nowMin, setNowMin] = useState(() => {
     const now = new Date();
     return now.getHours() * 60 + now.getMinutes();
@@ -536,9 +542,22 @@ export function TerrainsOccupancy({
               const nbLanes = Math.max(1, finsParLane.length);
               return (
                 <div key={terrain.id} className={`v3-occ-col${empty ? " is-empty" : ""}`}>
-                  {hours.map((min) => (
-                    <div key={min} className="v3-occ-slot" style={{ height: V3_OCC_ROW }} />
-                  ))}
+                  {hours.map((min) =>
+                    canEdit && programme && V3_COURTS_TENNIS_IDS.includes(terrain.id) ? (
+                      <button
+                        key={min}
+                        type="button"
+                        className="v3-occ-slot v3-occ-slot-libre"
+                        style={{ height: V3_OCC_ROW }}
+                        aria-label={`Programmer une séance sur ${terrain.nom} à ${Math.floor(min / 60)}h`}
+                        onClick={() =>
+                          setCreation({ date: data.date, heure: `${String(Math.floor(min / 60)).padStart(2, "0")}:00`, terrainId: terrain.id })
+                        }
+                      />
+                    ) : (
+                      <div key={min} className="v3-occ-slot" style={{ height: V3_OCC_ROW }} />
+                    )
+                  )}
                   {blocs.map((bloc) => {
                     const start = timeToMinutes(bloc.heureDebut);
                     const top = ((start - plage.start) / 60) * V3_OCC_ROW;
@@ -629,7 +648,7 @@ export function TerrainsOccupancy({
             {detail.stageNom ? <p><strong>🏆 Stage :</strong> {detail.stageNom}</p> : null}
             {detail.note && !detail.stageNom ? <p>{detail.note}</p> : null}
             {detail.statut ? <p>Statut : {detail.statut}</p> : null}
-            {canEdit && detail.seanceId && programme ? (
+            {canEdit && detail.seanceId && programme && v3PeutModifierSeance(scope, programme.seances.find((x) => x.id === detail.seanceId) ?? { coachId: null, coach2Id: null }) ? (
               <button
                 type="button"
                 className="v3-btn v3-btn-primary"
@@ -655,6 +674,31 @@ export function TerrainsOccupancy({
         </div>
       ) : null}
 
+      {creation && programme && canEdit ? (
+        <SeanceForm
+          key={`new-${creation.date}-${creation.heure}-${creation.terrainId}`}
+          weekDate={v3WeekDates(creation.date)[0]!}
+          days={v3WeekDates(creation.date)}
+          axes={programme.axes}
+          joueurs={programme.joueurs}
+          coachs={programme.coachs}
+          initial={null}
+          defaultDate={creation.date}
+          defaultHeure={creation.heure}
+          defaultTerrainId={creation.terrainId}
+          lastCoachId={scope.coachId}
+          coachVerrouilleId={scope.restreintModif ? scope.coachId : null}
+          maxJoueursTerrain={scope.restreintModif ? 4 : null}
+          semainePubliee={programme.programme?.statut === "publie"}
+          canAddPersonnes={canAddPersonnes}
+          onClose={() => setCreation(null)}
+          onSaved={(_result: V3SeanceSaved) => {
+            setCreation(null);
+            router.refresh();
+          }}
+        />
+      ) : null}
+
       {editing && programme && canEdit ? (
         <SeanceForm
           key={`${v3WeekDates(data.date)[0]}-${editing.id}`}
@@ -665,6 +709,8 @@ export function TerrainsOccupancy({
           coachs={programme.coachs}
           initial={editing}
           defaultDate={editing.dateSeance}
+          coachVerrouilleId={scope.restreintModif ? scope.coachId : null}
+          maxJoueursTerrain={scope.restreintModif ? 4 : null}
           semainePubliee={programme.programme?.statut === "publie"}
           canAddPersonnes={canAddPersonnes}
           onClose={() => setEditing(null)}

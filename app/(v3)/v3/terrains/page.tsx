@@ -1,4 +1,5 @@
 import { TerrainsOccupancy } from "@/v3/components/TerrainsOccupancy";
+import { v3CoachScope } from "@/v3/lib/coach-scope.server";
 import { v3ExigerModule, v3Peut } from "@/v3/lib/acces.server";
 import { loadCatalogueCoachs, loadCatalogueJoueurs } from "@/v3/lib/catalogue.server";
 import { v3TodayISO } from "@/v3/lib/format";
@@ -11,6 +12,7 @@ type Props = {
 
 export default async function V3TerrainsPage({ searchParams }: Props) {
   await v3ExigerModule("terrains");
+  const scope = await v3CoachScope();
   const canEdit = (await v3Peut("programme", "ajouter")) || (await v3Peut("programme", "modifier"));
   const canAddPersonnes = canEdit && (await v3Peut("personnes", "ajouter"));
   const params = await searchParams;
@@ -37,6 +39,7 @@ export default async function V3TerrainsPage({ searchParams }: Props) {
         canEdit={canEdit}
         canAddPersonnes={canAddPersonnes}
         programme={programme}
+        scope={scope}
       />
     </div>
   );

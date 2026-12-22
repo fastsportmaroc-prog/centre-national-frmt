@@ -33,6 +33,8 @@ import type { V3ProgrammeLoad } from "./programme-types";
 import { v3CanEditProgramme, v3CanSeeProgramme, v3IsConsultation } from "./roles";
 import { v3Peut, v3Perimetre } from "./acces.server";
 import { v3RoleFromSession } from "./roles.server";
+import { V3_MAX_JOUEURS_TERRAIN } from "./coach-scope";
+import { V3_MSG_COACH_NON_LIE, v3CoachScope, v3VerifierSeancePropre } from "./coach-scope.server";
 
 export type V3ActionResult = {
   ok: boolean;
@@ -401,6 +403,17 @@ export async function saveSeanceAction(input: V3SeanceInput): Promise<V3ActionRe
   if (!input.joueurIds.length) return fail("Choisis au moins un joueur.");
   if (await estSeanceStage(input.id)) return fail(MSG_STAGE);
 
+  // Coach : ne modifie que ses séances ; son nom est reporté automatiquement sur celles qu'il crée.
+  const scope = await v3CoachScope();
+  if (scope.restreintModif) {
+    if (!scope.coachId) return fail(V3_MSG_COACH_NON_LIE);
+    if (input.id) {
+      const refus = await v3VerifierSeancePropre(input.id, "modifier");
+      if (refus) return fail(refus);
+    }
+    if (input.coachId !== scope.coachId && input.coach2Id !== scope.coachId) input.coachId = scope.coachId;
+  }
+
   const supabase = await getSupabaseServerDataClient();
   const { data: axe, error: axeError } = await supabase
     .from("app_axes")
@@ -425,6 +438,9 @@ export async function saveSeanceAction(input: V3SeanceInput): Promise<V3ActionRe
   }
   if (tennis && !v3EstCourtTennis(input.terrainId)) {
     return fail("Choisis un court Tennis V3 (1 à 5).");
+  }
+  if (scope.restreintModif && tennis && input.joueurIds.length > V3_MAX_JOUEURS_TERRAIN) {
+    return fail(`Maximum ${V3_MAX_JOUEURS_TERRAIN} joueurs par terrain : répartissez les joueurs sur plusieurs terrains.`);
   }
   if (!tennis && physique && !v3EstLieuPhysique(input.terrainId) && !input.lieu?.trim()) {
     return fail("Choisis Salle fitness, Physique extérieur CNE, ou Autre activité.");
@@ -517,6 +533,9 @@ export async function saveSeanceAction(input: V3SeanceInput): Promise<V3ActionRe
       }
     }
 
+    if (scope.restreintModif && programme.statut !== "publie") {
+      warnings.push("Séance enregistrée : elle sera visible des joueurs à la publication de la semaine par la coordination.");
+    }
     revalidateV3();
     return { ok: true, error: null, warnings, id: seanceId };
   } catch (error) {
@@ -531,6 +550,8 @@ export async function deleteSeanceAction(
   const auth = await requireStaff();
   if (!auth.user) return fail(auth.error ?? "Accès refusé.");
   if (!(await v3Peut("programme", "supprimer"))) return fail("Suppression non autorisée pour ce compte.");
+  const refusPropre = await v3VerifierSeancePropre(seanceId, "supprimer");
+  if (refusPropre) return fail(refusPropre);
   if (await estSeanceStage(seanceId)) return fail(MSG_STAGE);
   const supabase = await getSupabaseServerDataClient();
   const snap = await loadSeanceSnap(seanceId);
@@ -568,6 +589,8 @@ export async function supprimerSeanceAction(seanceId: string): Promise<V3ActionR
   const auth = await requireStaff();
   if (!auth.user) return fail(auth.error ?? "Accès refusé.");
   if (!(await v3Peut("programme", "supprimer"))) return fail("Suppression non autorisée pour ce compte.");
+  const refusPropre = await v3VerifierSeancePropre(seanceId, "supprimer");
+  if (refusPropre) return fail(refusPropre);
   if (await estSeanceStage(seanceId)) return fail(MSG_STAGE);
   const supabase = await getSupabaseServerDataClient();
   const { error } = await supabase.from("app_seances").delete().eq("id", seanceId);
@@ -585,6 +608,7 @@ export async function publierSemaineAction(
 ): Promise<V3ActionResult> {
   const auth = await requireStaff();
   if (!auth.user) return fail(auth.error ?? "Accès refusé.");
+  if ((await v3CoachScope()).restreintModif) return fail("Action réservée à l'équipe de coordination : un coach gère uniquement ses propres séances.");
   const days = v3WeekDates(weekDate);
   const programme = await findWeekProgramme(days[0]!, days[6]!);
   if (!programme) return fail("Aucune séance : ajoute d’abord une séance.");
@@ -686,6 +710,7 @@ export async function dupliquerJourVersJoursAction(params: {
 }): Promise<V3ActionResult> {
   const auth = await requireStaff();
   if (!auth.user) return fail(auth.error ?? "Accès refusé.");
+  if ((await v3CoachScope()).restreintModif) return fail("Action réservée à l'équipe de coordination : un coach gère uniquement ses propres séances.");
   const targets = [...new Set(params.targetDates.filter((d) => d && d !== params.sourceDate))];
   if (!targets.length) return fail("Choisis au moins un jour cible.");
   const ignores: string[] = [];
@@ -715,6 +740,7 @@ export async function dupliquerJourAction(params: {
 }): Promise<V3ActionResult> {
   const auth = await requireStaff();
   if (!auth.user) return fail(auth.error ?? "Accès refusé.");
+  if ((await v3CoachScope()).restreintModif) return fail("Action réservée à l'équipe de coordination : un coach gère uniquement ses propres séances.");
   if (params.sourceDate === params.targetDate) {
     return fail("Choisis un autre jour cible.");
   }
@@ -738,6 +764,7 @@ export async function dupliquerJourAction(params: {
 export async function copierSemainePrecedenteAction(weekDate: string): Promise<V3ActionResult> {
   const auth = await requireStaff();
   if (!auth.user) return fail(auth.error ?? "Accès refusé.");
+  if ((await v3CoachScope()).restreintModif) return fail("Action réservée à l'équipe de coordination : un coach gère uniquement ses propres séances.");
   const prev = addDaysISO(v3WeekDates(weekDate)[0]!, -7);
   const prevDays = v3WeekDates(prev);
   const currentDays = v3WeekDates(weekDate);

@@ -105,7 +105,7 @@ function echec(e: unknown): V3PermResult {
 /* ------------------------------- Comptes ------------------------------- */
 
 export async function creerCompteAction(input: {
-  email: string; prenom: string; nom: string; fonction: string; motDePasse: string; profilId: string; notif20h: boolean;
+  email: string; prenom: string; nom: string; fonction: string; motDePasse: string; profilId: string; notif20h: boolean; joueurId?: string | null;
 }): Promise<V3PermResult> {
   const c = await ctx();
   if ("refus" in c) return c.refus;
@@ -114,7 +114,19 @@ export async function creerCompteAction(input: {
   if (input.motDePasse.length < 8) return { ok: false, error: "Mot de passe : 8 caractères minimum." };
   try {
     const prof = await permsDuProfil(c.admin, input.profilId);
-    const fullName = [input.prenom.trim(), input.nom.trim()].filter(Boolean).join(" ") || email;
+    // Profil « Joueur » : le compte doit être relié à une fiche joueur existante (une seule fiche, pas de doublon).
+    let fiche: { id: string; prenom: string | null; nom: string | null } | null = null;
+    if (prof.base === "joueur") {
+      if (!input.joueurId) return { ok: false, error: "Choisissez la fiche du joueur à relier à ce compte." };
+      const f = await c.admin.from("joueurs").select("id, prenom, nom, email").eq("id", input.joueurId).maybeSingle();
+      if (!f.data) return { ok: false, error: "Fiche joueur introuvable." };
+      const dejaEmail = String(f.data.email ?? "").trim().toLowerCase();
+      if (dejaEmail && dejaEmail !== email) return { ok: false, error: `Cette fiche a déjà l'e-mail ${dejaEmail} : utilisez cet e-mail pour le compte.` };
+      const autre = await c.admin.from("joueurs").select("id").ilike("email", email).neq("id", input.joueurId).limit(1);
+      if (autre.data?.length) return { ok: false, error: "Cet e-mail est déjà utilisé par une autre fiche joueur." };
+      fiche = { id: f.data.id as string, prenom: f.data.prenom as string | null, nom: f.data.nom as string | null };
+    }
+    const fullName = [input.prenom.trim() || fiche?.prenom, input.nom.trim() || fiche?.nom].filter(Boolean).join(" ") || email;
     const { data, error } = await c.admin.auth.admin.createUser({ email, password: input.motDePasse, email_confirm: true, user_metadata: { full_name: fullName } });
     if (error || !data.user) {
       const msg = error?.message ?? "Création impossible.";
@@ -127,10 +139,14 @@ export async function creerCompteAction(input: {
     const acc = await c.admin.from("app_user_access").upsert({ user_id: id, profil_id: input.profilId, fonction: input.fonction.trim() || null, personnalise: false, updated_by: c.par, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
     if (acc.error) throw new Error(acc.error.message);
     await ecrirePerms(c.admin, id, prof.perms);
+    if (fiche) {
+      const l = await c.admin.from("joueurs").update({ email }).eq("id", fiche.id);
+      if (l.error) throw new Error(`Liaison fiche joueur : ${l.error.message}`);
+    }
     if (input.notif20h) await setNotif(c.admin, email, true);
     await journal(c.admin, c.par, id, email, "Compte créé", { profil: prof.libelle });
     revalidatePath(PATH);
-    return { ok: true, error: null, message: `Compte créé pour ${email}.` };
+    return { ok: true, error: null, message: fiche ? `Compte créé pour ${email} et relié à sa fiche joueur : l'espace joueur est activé.` : `Compte créé pour ${email}.` };
   } catch (e) {
     return echec(e);
   }

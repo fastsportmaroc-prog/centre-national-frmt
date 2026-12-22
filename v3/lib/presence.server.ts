@@ -4,6 +4,7 @@ import { v3NomComplet, v3NomLibre } from "./format";
 import { getSupabaseServerDataClient } from "@/lib/supabase/data-client.server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { v3LogError } from "./log";
+import { loadAbsencesEffectif } from "./competition.server";
 import { v3FusionnerPresences, type V3Presence, type V3PresenceLoad } from "./presence-types";
 
 type Row = Record<string, unknown>;
@@ -55,6 +56,16 @@ export async function loadPresences(withOptions: boolean): Promise<V3PresenceLoa
     // Lettres d'hébergement + billets + saisies : une personne n'est comptée qu'une fois par période.
     const fusionnees = v3FusionnerPresences(presences);
 
+    // Déplacements en compétition : un joueur absent n'est jamais compté présent, et l'absence est justifiée.
+    const competitions = await loadAbsencesEffectif();
+    for (const p of fusionnees) {
+      if (!p.joueurId) continue;
+      const abs = competitions.filter((c) => c.joueurId === p.joueurId);
+      if (abs.length) {
+        p.absences = abs.map((c) => ({ debut: c.debut, fin: c.fin, destination: c.destination, motif: c.motif, retourPrevu: c.retourPrevu, confirme: Boolean(c.retourConfirme) }));
+      }
+    }
+
     let joueursOptions: V3PresenceLoad["joueursOptions"] = [];
     let staffOptions: V3PresenceLoad["staffOptions"] = [];
     if (withOptions) {
@@ -69,7 +80,7 @@ export async function loadPresences(withOptions: boolean): Promise<V3PresenceLoa
         fonction: (r.specialite as string) ?? null,
       }));
     }
-    return { ready: true, error: null, presences: fusionnees, joueursOptions, staffOptions };
+    return { ready: true, error: null, presences: fusionnees, joueursOptions, staffOptions, competitions };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     v3LogError("loadPresences", msg);

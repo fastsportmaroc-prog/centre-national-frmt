@@ -2,6 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin.server";
 import { v3EstProprietaire } from "./admins";
 import { V3_MODULES, v3PerimetreClient, v3PeutClient, type V3AccesClient, type V3Action, type V3Perimetre, type V3Permission } from "./modules";
@@ -14,12 +15,34 @@ export type V3Acces = V3AccesClient & {
   joueurs: string[];
 };
 
+/** Dernière activité réelle : une écriture au plus toutes les 2 min par compte et par instance, hors du chemin de la requête. */
+const dernierTouch = new Map<string, number>();
+function noterActivite(userId: string) {
+  const now = Date.now();
+  if (now - (dernierTouch.get(userId) ?? 0) < 120_000) return;
+  dernierTouch.set(userId, now);
+  try {
+    after(async () => {
+      try {
+        const admin = createSupabaseAdminClient();
+        if (!admin) return;
+        await admin.from("app_user_activity").upsert({ user_id: userId, last_seen_at: new Date(now).toISOString() }, { onConflict: "user_id" });
+      } catch {
+        /* l'activité est indicative : jamais bloquante */
+      }
+    });
+  } catch {
+    /* hors contexte de requête */
+  }
+}
+
 const VIDE: V3Acces = { proprietaire: false, perms: {}, userId: null, email: null, categories: [], joueurs: [] };
 
 /** Permissions effectives du compte connecté — relues à chaque requête (application immédiate). */
 export const v3GetAcces = cache(async (): Promise<V3Acces> => {
   const user = await v3GetUser();
   if (!user) return VIDE;
+  noterActivite(user.id);
   if (v3EstProprietaire(user.email)) {
     return { proprietaire: true, perms: {}, userId: user.id, email: user.email, categories: [], joueurs: [] };
   }
@@ -56,12 +79,15 @@ export async function v3Perimetre(code: string): Promise<V3Perimetre | null> {
 export function v3HomeFromAcces(acces: V3AccesClient): string {
   const peut = (c: string, a: V3Action | "acces" = "acces") => v3PeutClient(acces, c, a);
   const perso = (c: string) => v3PerimetreClient(acces, c) === "perso";
+  if (peut("espace_joueur") && perso("espace_joueur")) return "/v3/joueur";
   const editeProgramme = !perso("programme") && (peut("programme", "ajouter") || peut("programme", "modifier"));
   if (editeProgramme) return "/v3/programme";
   if (peut("effectif")) return "/v3/presence";
+  if (peut("kine.planning") && !perso("programme")) return "/v3/kine";
   if (peut("programme")) return perso("programme") ? "/v3/aujourdhui" : "/v3/programme";
   if (peut("terrains")) return "/v3/terrains";
   if (peut("stages")) return "/v3/stages";
+  if (peut("competition")) return "/v3/competition";
   if (peut("performance")) return "/v3/performance";
   if (peut("hebergement")) return "/v3/hebergement";
   if (peut("restauration.scan")) return "/v3/scan";
