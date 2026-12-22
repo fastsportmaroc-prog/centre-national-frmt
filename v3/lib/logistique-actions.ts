@@ -6,6 +6,7 @@ import { v3LogError } from "./log";
 import { logEstProprietaire, loadLogistique } from "./logistique.server";
 import { genererLettreHebergementPdf, logNomFichierLettre } from "./logistique-pdf.server";
 import { releverBilletsZalagh } from "./logistique-gmail.server";
+import { synchroniserLettreHebergement } from "./logistique-sync.server";
 import { logNuits, type LogStatutLettre } from "./logistique-types";
 
 export type LogResult = { ok: boolean; error: string | null; id?: string | null; info?: string | null };
@@ -41,11 +42,12 @@ async function journal(lettreId: string | null, action: string, detail: Record<s
 async function synchroniser(lettreId: string): Promise<string | null> {
   const sb = await getSupabaseServerDataClient();
   const { error } = await sb.rpc("app_log_lettre_sync", { p_lettre: lettreId });
-  if (error) {
-    v3LogError("app_log_lettre_sync", error.message);
-    return error.message;
-  }
-  return null;
+  if (!error) return null;
+  v3LogError("app_log_lettre_sync", error.message);
+  // La fonction SQL en base écrit encore des colonnes générées : l'application alimente l'Hébergement elle-même.
+  const local = await synchroniserLettreHebergement(lettreId);
+  if (local) v3LogError("synchroniserLettreHebergement", local);
+  return local;
 }
 
 // =================================================================== Lettres
